@@ -11,9 +11,10 @@
 // `root.child('achievements').child($uid)` lookup.
 //
 // When a counter hits its target the scoring device sets `awarded: true`
-// on that node; the player's own client picks the flag up on next sign-in
-// and writes the matching tag onto their profile (see auth.js). The tag
-// unlocks the matching theme in Settings via the standard tag-gate.
+// on that node. The player's own client then shows a red badge on the
+// Achievement tab; the player claims it there, which writes the matching
+// tag onto their profile (see auth.js). The tag unlocks the matching theme
+// in Settings via the standard tag-gate.
 (function () {
   const ACHIEVEMENTS = [
     {
@@ -22,10 +23,22 @@
       tag: "Sorcerer Supreme",
       theme: "sorcerersupreme",
       themeLabel: "Sorcerer Supreme",
+      icon: "assets/blades/WizardRod.webp",
       target: 100,
       shortDescription: "Win 100 tournament matches with Wizard Rod in your deck.",
       // Per-match credit: the winner's deck carries a Wizard Rod in any slot.
       creditOnWin: (winnerDeck /*, loserDeck */) => deckHasPartNamed(winnerDeck, "Wizard Rod")
+    },
+    {
+      id: "sharkScale",
+      title: "Deep Sea",
+      tag: "Deep Sea",
+      theme: "deepsea",
+      themeLabel: "Deep Sea",
+      icon: "assets/blades/SharkScale.webp",
+      target: 100,
+      shortDescription: "Win 100 tournament matches with Shark Scale in your deck.",
+      creditOnWin: (winnerDeck /*, loserDeck */) => deckHasPartNamed(winnerDeck, "Shark Scale")
     }
   ];
 

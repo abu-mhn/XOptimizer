@@ -61,6 +61,10 @@
           ".write": "auth != null && (root.child('swissRooms').child($code).child('hostUid').val() === auth.uid || root.child('swissRooms').child($code).child('coHostUids').child(auth.uid).val() === true)",
           ".validate": "newData.isBoolean()"
         },
+        "endedAt": {
+          ".write": "auth != null && (root.child('swissRooms').child($code).child('hostUid').val() === auth.uid || root.child('swissRooms').child($code).child('coHostUids').child(auth.uid).val() === true || root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer')",
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
         "phase": {
           ".write": "auth != null && (root.child('swissRooms').child($code).child('hostUid').val() === auth.uid || root.child('swissRooms').child($code).child('coHostUids').child(auth.uid).val() === true)",
           ".validate": "newData.isString()"
@@ -102,6 +106,7 @@
           "stadium": { ".validate": "newData.isString() && (newData.val() === '' || newData.val() === 'Xtreme' || newData.val() === 'Double Xtreme' || newData.val() === 'Infinity')" },
           "rule":    { ".validate": "newData.isString() && (newData.val() === '' || newData.val() === 'Official' || newData.val() === 'Unofficial')" },
           "remark":  { ".validate": "newData.isString() && newData.val().length <= 500" },
+          "venue":   { ".validate": "newData.isString() && newData.val().length <= 120" },
           "$other":  { ".validate": false }
         },
 
@@ -221,7 +226,7 @@
     "pastTournaments": {
       ".read": true,
       "$code": {
-        ".write": "auth != null && (root.child('swissRooms').child($code).child('hostUid').val() === auth.uid || (data.exists() && data.child('hostUid').val() === auth.uid) || (!newData.exists() && (root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer')))",
+        ".write": "auth != null && (root.child('swissRooms').child($code).child('hostUid').val() === auth.uid || (data.exists() && data.child('hostUid').val() === auth.uid) || root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer')",
         "hostUid": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 128" }
       }
     },
@@ -269,7 +274,7 @@
         },
         "tags": {
           "$tag": {
-            ".validate": "newData.isBoolean() && ( root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer' || (auth.uid === $uid && newData.val() === true && (($tag === 'Judge' && root.child('judgeApplications').child($uid).child('status').val() === 'approved' && root.child('judgeApplications').child($uid).child('role').val() === 'Judge') || ($tag === 'Guest Judge' && root.child('judgeApplications').child($uid).child('status').val() === 'approved' && root.child('judgeApplications').child($uid).child('role').val() === 'Guest Judge') || ($tag === 'Head Judge' && root.child('judgeApplications').child($uid).child('status').val() === 'approved' && root.child('judgeApplications').child($uid).child('role').val() === 'Head Judge') || ($tag === 'Sorcerer Supreme' && root.child('achievements').child($uid).child('sorcererSupreme').child('awarded').val() === true))) )"
+            ".validate": "newData.isBoolean() && ( root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer' || (auth.uid === $uid && newData.val() === true && (($tag === 'Judge' && root.child('judgeApplications').child($uid).child('status').val() === 'approved' && root.child('judgeApplications').child($uid).child('role').val() === 'Judge') || ($tag === 'Guest Judge' && root.child('judgeApplications').child($uid).child('status').val() === 'approved' && root.child('judgeApplications').child($uid).child('role').val() === 'Guest Judge') || ($tag === 'Head Judge' && root.child('judgeApplications').child($uid).child('status').val() === 'approved' && root.child('judgeApplications').child($uid).child('role').val() === 'Head Judge') || ($tag === 'Sorcerer Supreme' && root.child('achievements').child($uid).child('sorcererSupreme').child('awarded').val() === true) || ($tag === 'Deep Sea' && root.child('achievements').child($uid).child('sharkScale').child('awarded').val() === true))) )"
           }
         },
         "$other": { ".validate": false }
@@ -376,7 +381,7 @@
         ".read": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer')",
         ".write": "auth != null",
         "$achievementId": {
-          ".validate": "$achievementId === 'sorcererSupreme'",
+          ".validate": "$achievementId === 'sorcererSupreme' || $achievementId === 'sharkScale'",
           "count":     { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000" },
           "awarded":   { ".validate": "newData.isBoolean()" },
           "awardedAt": { ".validate": "newData.isString() && newData.val().length <= 32" },
@@ -444,6 +449,21 @@
           },
           "$other": {
             ".validate": false
+          }
+        }
+      }
+    },
+    "organizerPlayers": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer')",
+        "$player": {
+          "$code": {
+            ".write": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer')",
+            ".validate": "!newData.exists() || newData.hasChildren(['name', 'at'])",
+            "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60" },
+            "at": { ".validate": "newData.isString() && newData.val().length <= 32" },
+            "event": { ".validate": "newData.isString() && newData.val().length <= 80" },
+            "$other": { ".validate": false }
           }
         }
       }

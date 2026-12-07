@@ -444,54 +444,102 @@
         // let write this node, so their next sign-in is the one chance to
         // heal it.
         backfillProfileThumbs(u, currentProfile);
-        // Background pass: read /achievements/{usernameKey} and mirror any
-        // awarded achievements onto the user's tags. Lets a player who
-        // crossed 100 wins in a tournament see the matching title + theme
-        // on their next sign-in / refresh without a manual step.
-        mirrorAchievementTags(u, currentProfile);
+        // Watch /achievements/{uid} for earned-but-unclaimed achievements:
+        // they put a red count on the Achievement tab until the player
+        // claims them there (which adds the tag that unlocks the theme).
+        watchAchievementClaims(u, currentProfile);
         return currentProfile;
       })
       .catch(() => null);
   };
 
-  // Reads /achievements/{uid} (keyed by Firebase Auth UID — see
-  // js/achievements.js) and ensures every awarded achievement has its
-  // matching tag on users/{uid}/tags. No-op when nothing to mirror
-  // (counters not yet at target, or tag already present). Failures are
-  // non-fatal so a missing rule / read denial doesn't break sign-in.
-  function mirrorAchievementTags(user, profile) {
-    if (!user || !profile || !profile.username) return;
-    if (!window.ACHIEVEMENTS) return; // shared module not loaded on this page
+  // Earned achievements are claimed by hand. The scoring device sets
+  // `awarded: true` on /achievements/{uid}/{id} (keyed by Firebase Auth UID —
+  // see js/achievements.js); until the player holds the matching tag, that
+  // achievement is "claimable": a red count shows on the Achievement tab
+  // (and so on More), and the Achievement page offers a Claim button.
+  // Claiming writes users/{uid}/tags/{tag}, which the rules only allow once
+  // the awarded flag is set, and the tag unlocks the theme.
+  let achClaimRef = null, achClaimCb = null, achSnap = {}, achClaimable = [];
+  function stopAchievementClaims() {
+    if (achClaimRef && achClaimCb) { try { achClaimRef.off("value", achClaimCb); } catch (e) {} }
+    achClaimRef = null; achClaimCb = null; achSnap = {};
+    recomputeAchievementClaims();
+  }
+  function watchAchievementClaims(user, profile) {
+    if (!user || !profile || !profile.username || !window.ACHIEVEMENTS) return;
     let db;
     try { db = firebase.database(); } catch (e) { db = null; }
     if (!db) return;
-    db.ref("achievements/" + user.uid).once("value").then(snap => {
-      const v = snap.val() || {};
-      const existing = Array.isArray(profile.tags) ? profile.tags.slice() : [];
-      const existingSet = new Set(existing);
-      const updates = {};
-      let touched = false;
-      for (const def of window.ACHIEVEMENTS) {
-        const node = v[def.id];
-        if (!node || node.awarded !== true) continue;
-        if (existingSet.has(def.tag)) continue;
-        updates["tags/" + def.tag] = true;
-        existing.push(def.tag);
-        existingSet.add(def.tag);
-        touched = true;
-      }
-      if (!touched) return;
-      const ref = db.ref("users/" + user.uid);
-      ref.update(updates).then(() => {
-        // Refresh the local cache so the new tag is visible immediately —
-        // medal-theme gate, profile card, settings dropdown all read from
-        // currentProfile.tags, so a fire-and-forget re-dispatch keeps the
-        // UI honest without a second profile read.
-        currentProfile = Object.assign({}, currentProfile, { tags: existing });
-        window.dispatchEvent(new Event("userprofilechange"));
-      }).catch(e => console.warn("Achievement tag mirror failed:", e && e.message));
-    }).catch(() => { /* read failed — try again next sign-in */ });
+    if (achClaimRef && achClaimRef.key === user.uid) { recomputeAchievementClaims(); return; }
+    stopAchievementClaims();
+    achClaimRef = db.ref("achievements/" + user.uid);
+    achClaimCb = achClaimRef.on("value", snap => {
+      achSnap = snap.val() || {};
+      recomputeAchievementClaims();
+    }, () => { /* read denied / offline — no badge, try again next sign-in */ });
   }
+  function recomputeAchievementClaims() {
+    const tags = (currentProfile && Array.isArray(currentProfile.tags)) ? currentProfile.tags : [];
+    const next = (window.ACHIEVEMENTS || []).filter(d => {
+      const n = achSnap && achSnap[d.id];
+      return currentProfile && n && n.awarded === true && tags.indexOf(d.tag) < 0;
+    }).map(d => d.id);
+    const changed = next.join() !== achClaimable.join();
+    achClaimable = next;
+    paintAchievementClaimBadge();
+    if (changed) window.dispatchEvent(new Event("achievementclaimchange"));
+  }
+  function paintAchievementClaimBadge() {
+    const n = achClaimable.length;
+    document.querySelectorAll('a.tab[data-mode="achievement"]').forEach(item => {
+      let cnt = item.querySelector(".tab-count");
+      if (n > 0) {
+        if (!cnt) { cnt = document.createElement("span"); cnt.className = "tab-count"; item.appendChild(cnt); }
+        cnt.textContent = String(n);
+        cnt.setAttribute("aria-label", n + " achievement" + (n === 1 ? "" : "s") + " to claim");
+        cnt.title = "Ready to claim";
+      } else if (cnt) {
+        cnt.remove();
+      }
+    });
+    if (window.refreshMoreTabAlert) { window.refreshMoreTabAlert(); return; }
+    // Pages without tournament.js have no roll-up helper: show our own count
+    // on the More button.
+    const moreBtn = document.getElementById("tab-more-btn");
+    if (!moreBtn) return;
+    let dot = moreBtn.querySelector(".tab-alert");
+    if (n > 0) {
+      if (!dot) { dot = document.createElement("span"); dot.className = "tab-alert"; moreBtn.appendChild(dot); }
+      dot.textContent = String(n);
+      dot.title = "Ready to claim";
+    } else if (dot) {
+      dot.remove();
+    }
+  }
+  window.getClaimableAchievements = () => achClaimable.slice();
+  window.claimAchievement = function claimAchievement(id) {
+    const user = window.getCurrentUser && window.getCurrentUser();
+    const def = (window.ACHIEVEMENTS || []).find(d => d.id === id);
+    if (!user || !def || achClaimable.indexOf(id) < 0) return Promise.reject(new Error("Nothing to claim."));
+    let db;
+    try { db = firebase.database(); } catch (e) { db = null; }
+    if (!db) return Promise.reject(new Error("Not connected."));
+    return db.ref("users/" + user.uid + "/tags/" + def.tag).set(true).then(() => {
+      // Update the local copy so the theme gate, profile card and this
+      // badge all see the new tag without a second profile read.
+      const tags = (currentProfile && Array.isArray(currentProfile.tags)) ? currentProfile.tags.slice() : [];
+      if (tags.indexOf(def.tag) < 0) tags.push(def.tag);
+      currentProfile = Object.assign({}, currentProfile, { tags });
+      recomputeAchievementClaims();
+      window.dispatchEvent(new Event("userprofilechange"));
+    });
+  };
+  // Tags can change (claimed elsewhere, granted by a Developer), and a
+  // sign-out must clear the badge.
+  window.addEventListener("userprofilechange", () => {
+    if (!currentProfile) stopAchievementClaims(); else recomputeAchievementClaims();
+  });
 
   // The Revox leaderboard is keyed by uid and carries the username only as a
   // display label, so a rename has to re-label the row. Left stale, the row
@@ -836,6 +884,8 @@
     if (lower === "gold player") return " account-tag-gold";
     if (lower === "silver player") return " account-tag-silver";
     if (lower === "bronze player") return " account-tag-bronze";
+    if (lower === "sorcerer supreme") return " account-tag-sorcerersupreme";
+    if (lower === "deep sea") return " account-tag-deepsea";
     return "";
   };
 
@@ -1541,7 +1591,8 @@
   // theme-menu entry is shown only while the tag is held; if the account
   // loses the tag while the theme is active, it falls back to Dark.
   const ACHIEVEMENT_THEME_TAGS = {
-    sorcerersupreme: "Sorcerer Supreme"
+    sorcerersupreme: "Sorcerer Supreme",
+    deepsea: "Deep Sea"
   };
   // Becomes true after Firebase reports the first auth state — lets the
   // achievement gate tell a confirmed "signed out" from "auth not resolved
@@ -2093,7 +2144,7 @@
     // Keys are UIDs. Each cell shows the nested {count, awarded, ...} object
     // for that achievement (the generic renderer summarizes it as
     // "{4} count, awarded, awardedAt, updatedAt").
-    achievements:    ["sorcererSupreme"],
+    achievements:    ["sorcererSupreme", "sharkScale"],
     judges:          [],  // value is a plain string
     // Keys are UIDs; the value is the member's display name. `judges` is
     // still keyed by usernameKey — see PUBLIC_INDEX_KEY_MODES.

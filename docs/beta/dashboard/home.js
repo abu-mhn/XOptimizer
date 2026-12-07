@@ -1,0 +1,148 @@
+// docs/dashboard/home.js — the welcome card at the top of the Dashboard,
+// which is where "Enter as → Player" lands.
+//
+// Signed in: your photo and name, your season rank, points and win rate
+// (js/player-stats.js), quick links, and the tournaments open right now.
+// Signed out: a short pitch and a Sign in button.
+(function () {
+  "use strict";
+
+  let stats = null;          // PlayerStats result for statsFor
+  let statsFor = "";
+  let openRooms = null;      // openTournaments, newest first
+
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, c =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+  function db() {
+    try { return firebase.database(); } catch (e) { return null; }
+  }
+  function user() {
+    return (typeof window.getCurrentUser === "function" && window.getCurrentUser()) || null;
+  }
+  function username() {
+    return (typeof window.getCurrentUsername === "function" && window.getCurrentUsername()) || "";
+  }
+  function canHost() {
+    return !!((typeof window.isJudge === "function" && window.isJudge()) ||
+      (typeof window.isDeveloper === "function" && window.isDeveloper()));
+  }
+  function avatarSrc() {
+    const img = document.getElementById("account-tab-avatar");
+    const src = img && img.getAttribute("src");
+    return src && src.indexOf("data:image/svg+xml") !== 0 ? src : "assets/revoxriseup/riseup-icon.webp";
+  }
+
+  const ICONS = {
+    find: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+    rank: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 6h3v2a3 3 0 0 1-3 3M7 6H4v2a3 3 0 0 0 3 3"/>',
+    hosts: '<path d="M3 21h18"/><path d="M5 21V9l7-5 7 5v12"/><path d="M9 21v-6h6v6"/>',
+    host: '<path d="M12 5v14M5 12h14"/>'
+  };
+  function action(href, icon, label, primary) {
+    return `<a class="btn home-action${primary ? " is-primary" : ""}" href="${href}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[icon]}</svg>
+      <span>${esc(label)}</span></a>`;
+  }
+
+  // "Open now" only appears when something is open: an empty or loading
+  // list would just push the rest of the Dashboard down.
+  function openSection() {
+    if (!openRooms || !openRooms.length) return "";
+    return `<section class="home-open"><h3>Open now</h3>${openList()}</section>`;
+  }
+  function openList() {
+    return `<ul class="home-open-list">${openRooms.slice(0, 3).map(r => {
+      const fmt = typeof tournamentFormatLabel === "function" ? tournamentFormatLabel(r.mode, null, true, r.topN) : "";
+      const n = r.registrantCount || 0;
+      return `<li><a href="tournament/">
+        <span class="home-open-name">${esc((r.name || "").trim() || "Untitled tournament")}</span>
+        <span class="home-open-meta">${fmt}${fmt ? " · " : ""}${n} registered</span>
+      </a></li>`;
+    }).join("")}</ul>`;
+  }
+
+  function render() {
+    const root = document.getElementById("home-welcome");
+    if (!root) return;
+    const u = user();
+    root.classList.remove("hidden");
+    if (!u || u.isAnonymous) {
+      root.innerHTML = `
+        <div class="home-card">
+          <p class="home-kicker">Welcome to Rise:Up</p>
+          <h2 class="home-name">Track your rank, record and combos</h2>
+          <p class="home-sub">Sign in to see where you stand this season.</p>
+          <div class="home-actions is-two">
+            <button type="button" class="btn home-action is-primary" id="home-signin"><span>Sign in</span></button>
+            ${action("tournament/", "find", "Find tournaments")}
+          </div>
+        </div>
+        ${openSection()}`;
+      const b = root.querySelector("#home-signin");
+      if (b) b.addEventListener("click", () => {
+        if (typeof window.showSignInPopup === "function") window.showSignInPopup({ mode: "signin" }).catch(() => {});
+      });
+      return;
+    }
+    const name = username() || "Player";
+    const s = stats && statsFor === u.uid ? stats : null;
+    const tile = (label, value) => `<div class="home-tile"><span>${label}</span><b>${value}</b></div>`;
+    root.innerHTML = `
+      <div class="home-card">
+        <div class="home-who">
+          <img class="home-avatar" src="${esc(avatarSrc())}" alt="">
+          <div>
+            <p class="home-kicker">Welcome back,</p>
+            <h2 class="home-name">${esc(name)}</h2>
+            <p class="home-sub">${s
+              ? `${s.wins}W – ${s.losses}L · ${s.tournaments} ${s.tournaments === 1 ? "tournament" : "tournaments"}`
+              : "Loading your record…"}</p>
+          </div>
+        </div>
+        <div class="home-tiles">
+          ${tile("Rank", s && s.rank ? "#" + s.rank : "—")}
+          ${tile("Points", s ? s.points : "—")}
+          ${tile("Win rate", s && s.winRate != null ? s.winRate + "%" : "—")}
+        </div>
+        <div class="home-actions">
+          ${action("tournament/", "find", "Find tournaments", true)}
+          ${action("tournament/#ranking", "rank", "Leaderboard")}
+          ${canHost() ? action("tournament/", "host", "Host a tournament") : action("tournament/#hosts", "hosts", "Hosts")}
+        </div>
+      </div>
+      ${openSection()}`;
+  }
+
+  function loadStats() {
+    const u = user();
+    if (!u || u.isAnonymous || !window.PlayerStats) return;
+    const name = username();
+    if (!name || statsFor === u.uid) return;
+    statsFor = u.uid;
+    window.PlayerStats.load(u.uid, name).then(s => { if (statsFor === u.uid) { stats = s; render(); } })
+      .catch(() => { stats = null; });
+  }
+
+  function loadOpen() {
+    const d = db();
+    if (!d) { openRooms = []; return; }
+    d.ref("openTournaments").once("value").then(s => {
+      openRooms = Object.values(s.val() || {}).filter(r => r && r.editCode)
+        .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+      render();
+    }).catch(() => { openRooms = []; render(); });
+  }
+
+  function go() { render(); loadStats(); }
+  function start() {
+    if (!document.getElementById("home-welcome")) return;
+    go();
+    loadOpen();
+    if (typeof window.onAuthChange === "function") window.onAuthChange(() => setTimeout(go, 0));
+    window.addEventListener("userprofilechange", go);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();

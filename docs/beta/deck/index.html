@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
+  <base href="../">
+  <script>/* Design gate (js/design-gate.js): accounts that aren't Testers go back to the X Optimizer design. */try{if(localStorage.getItem("xopt:design")==="old"){var gb=document.baseURI.split("#")[0].split("?")[0].replace(/[^/]*$/,""),gh=location.href.split("#")[0],gr=gh.indexOf(gb)===0?gh.slice(gb.length):"";if(/^(admin|organizer)\//.test(gr))gr="";location.replace(new URL("../"+gr,gb).href+location.hash)}}catch(e){}</script>
+
+  <!-- ================= FAVICON ================= -->
+  <link id="app-favicon" rel="icon" type="image/png" href="assets/revoxriseup/riseup-icon.webp">
+  <link id="app-apple-icon" rel="apple-touch-icon" href="assets/revoxriseup/riseup-icon.webp">
+  <script>
+    (function () {
+      var img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = function () {
+        var size = 256;
+        var c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        var ctx = c.getContext('2d');
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, size, size);
+        var pad = Math.round(size * 0.1);
+        var box = size - pad * 2;
+        var r = Math.min(box / img.width, box / img.height);
+        var w = img.width * r;
+        var h = img.height * r;
+        ctx.drawImage(img, Math.round((size - w) / 2), Math.round((size - h) / 2), w, h);
+        var href = c.toDataURL('image/png');
+        var fav = document.getElementById('app-favicon');
+        var apl = document.getElementById('app-apple-icon');
+        if (fav) fav.href = href;
+        if (apl) apl.href = href;
+      };
+      img.src = 'assets/revoxriseup/riseup-icon.webp';
+    })();
+  </script>
+
+  <!-- Optional theme color -->
+  <meta name="theme-color" content="#0a4797">
+
+  <title>Deck — X Optimizer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="style.css?v=f4a6360c">
+</head>
+
+<body>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("theme");
+        if (!t || !/^[a-z]+$/.test(t)) t = "dark"; /* default theme gets dark-mode too */
+        if (t) {
+          document.body.classList.add(t + "-mode");
+        }
+      } catch (e) {}
+    })();
+  </script>
+
+  <div class="container">
+    <header class="app-header">
+      <h1><span id="app-title-logo" class="title-logo title-logo-mask" role="img" aria-label="Revox Rise Up"></span></h1>
+    </header>
+
+    <!-- ================= TAB MENU ================= -->
+    <div class="mode-tabs">
+      <a class="tab" href="dashboard/" data-mode="dashboard" aria-label="Dashboard">
+        <span class="tab-icon-mask" role="img" aria-label="Dashboard" style="--tab-icon: url('assets/icons/layout.png')"></span>
+        <span class="tab-label">Dashboard</span>
+      </a>
+
+      <a class="tab" href="calculator/" data-mode="calculator" aria-label="Calculator">
+        <span class="tab-icon-mask" role="img" aria-label="Calculator" style="--tab-icon: url('assets/icons/calculator.png')"></span>
+        <span class="tab-label">Calculator</span>
+      </a>
+
+      <a class="tab" href="library/" data-mode="library" aria-label="Library">
+        <span class="tab-icon-mask" role="img" aria-label="Library" style="--tab-icon: url('assets/icons/book1.webp')"></span>
+        <span class="tab-label">Library</span>
+      </a>
+
+      <a class="tab active" href="deck/" data-mode="deck" aria-label="Deck">
+        <span class="tab-icon-mask" role="img" aria-label="Deck" style="--tab-icon: url('assets/icons/cards.png')"></span>
+        <span class="tab-label">Deck</span>
+      </a>
+
+      <a class="tab" href="tournament/" data-mode="swiss" aria-label="Tournament">
+        <span class="tab-icon-mask" role="img" aria-label="Tournament" style="--tab-icon: url('assets/icons/confrontation.png')"></span>
+        <span class="tab-label">Tournament</span>
+      </a>
+
+      <a class="tab" href="battlepass/" data-mode="battlepass" aria-label="Battle Pass">
+        <span class="tab-icon-mask" role="img" aria-label="Battle Pass" style="--tab-icon: url('assets/icons/bluethooth.png')"></span>
+        <span class="tab-label">Battle Pass</span>
+      </a>
+
+      <a class="tab" href="reel/" data-mode="reel" aria-label="Buzz Bey">
+        <span class="tab-icon-mask" role="img" aria-label="Buzz Bey" style="--tab-icon: url('assets/icons/play-button.png')"></span>
+        <span class="tab-label">Buzz Bey</span>
+      </a>
+
+      <a class="tab" href="history/" data-mode="history" aria-label="History">
+        <span class="tab-icon-mask" role="img" aria-label="History" style="--tab-icon: url('assets/icons/history1.webp')"></span>
+        <span class="tab-label">History</span>
+      </a>
+
+      <a class="tab tab-settings" href="settings/" data-mode="settings" aria-label="Settings">
+        <span class="tab-icon-mask" role="img" aria-label="Settings" style="--tab-icon: url('assets/icons/setting.png')"></span>
+        <span class="tab-label">Settings</span>
+      </a>
+
+      <a class="tab" href="account/" data-mode="account" aria-label="Profile">
+        <img id="account-tab-avatar" class="tab-account-avatar" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%2321262d'/%3E%3Ccircle cx='32' cy='24' r='12' fill='%23484f58'/%3E%3Cpath d='M11 57c0-12 10-20 21-20s21 8 21 20z' fill='%23484f58'/%3E%3C/svg%3E" alt="Profile">
+        <span class="tab-label">Profile</span>
+      </a>
+
+      <a class="tab tab-more-btn" id="tab-more-btn" role="button" tabindex="0"
+         aria-haspopup="true" aria-expanded="false" aria-controls="tab-more-menu" aria-label="More">
+        <span class="tab-more-icon" aria-hidden="true"></span>
+        <span class="tab-label">More</span>
+      </a>
+    </div>
+
+    <div id="tab-more-menu" class="tab-more-menu hidden" role="menu" aria-labelledby="tab-more-btn">
+      <p class="tab-more-hint hidden" id="tab-more-hint">Sign in to unlock these tabs.</p>
+        <a class="tab tab-more-item hidden" role="menuitem" href="battleroyale/" data-mode="battleroyale" aria-label="Battle Royale">
+          <span class="tab-icon-mask" role="img" aria-label="Battle Royale" style="--tab-icon: url('assets/icons/battle-royal.png')"></span>
+          <span class="tab-label">Battle Royale</span>
+        </a>
+        <a class="tab tab-more-item hidden" role="menuitem" href="friends/" data-mode="friends" aria-label="Friends">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" style="width:18px;height:18px;">
+            <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
+          </svg>
+          <span class="tab-label">Friends</span>
+        </a>
+        <a class="tab tab-more-item hidden" role="menuitem" href="achievement/" data-mode="achievement" aria-label="Achievement">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" style="width: 18px; height: 18px;">
+            <path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"/>
+          </svg>
+          <span class="tab-label">Achievement</span>
+        </a>
+        <a class="tab tab-more-item hidden" role="menuitem" href="judge/" data-mode="judge" aria-label="Judge">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" style="width:18px;height:18px;">
+            <path d="M12 3a1 1 0 0 1 1 1v.6l6.3 1.8a1 1 0 0 1 .7 1v.1l-2.4 6.1a3.6 3.6 0 0 0 7 0L22.2 7.5a1 1 0 0 0-.7-1L13 4.1V4a1 1 0 0 0-2 0v.1L2.5 6.5a1 1 0 0 0-.7 1l-2.4 6.1a3.6 3.6 0 0 0 7 0L4 7.5v-.1a1 1 0 0 1 .7-1L11 4.6V19H7a1 1 0 0 0 0 2h10a1 1 0 0 0 0-2h-4V4a1 1 0 0 1 1-1z"/>
+          </svg>
+          <span class="tab-label">Judge</span>
+        </a>
+        <a class="tab tab-more-item hidden" role="menuitem" href="organizer/" data-mode="organizer" aria-label="Organizer">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" style="width:18px;height:18px;">
+            <path d="M9 4h6a1 1 0 0 1 1 1v1h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2V5a1 1 0 0 1 1-1zm1 2v1h4V6h-4zm2 5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zm-4.5 8.5h9c-.4-1.9-2.3-3-4.5-3s-4.1 1.1-4.5 3z"/>
+          </svg>
+          <span class="tab-label">Organizer</span>
+        </a>
+        <a class="tab tab-more-item hidden" role="menuitem" href="revox/" data-mode="revox" aria-label="Revox">
+          <span class="tab-icon-mask" role="img" aria-label="Revox" style="--tab-icon: url('assets/icons/revox.webp')"></span>
+          <span class="tab-label">Revox</span>
+        </a>
+        <a class="tab tab-more-item hidden" role="menuitem" href="developer/" data-mode="developer" aria-label="Developer">
+          <span class="tab-icon-mask" role="img" aria-label="Developer" style="--tab-icon: url('assets/icons/coding.png')"></span>
+          <span class="tab-label">Developer</span>
+        </a>
+    </div>
+
+    <!-- ================= SIDEBAR PROFILE CARD =================
+         Read-only summary parked in the empty gutter left of the page column
+         on wide desktop; hidden entirely below that width. Painted by
+         js/auth.js (paintSideProfile), which loads on every page. -->
+    <aside id="side-profile" class="side-profile" aria-label="Your profile">
+      <div class="side-profile-inner">
+        <div class="side-profile-cover">
+          <img id="side-profile-banner" class="side-profile-banner" alt="" />
+          <img id="side-profile-photo" class="side-profile-photo" alt="" />
+        </div>
+        <div class="side-profile-body">
+          <div id="side-profile-identity" class="hidden">
+            <p id="side-profile-name" class="side-profile-name"></p>
+            <p id="side-profile-bio" class="side-profile-bio hidden"></p>
+            <div id="side-profile-tags" class="side-profile-tags hidden"></div>
+            <p id="side-profile-winrate" class="side-profile-winrate hidden"></p>
+          </div>
+          <div id="side-profile-signedout" class="side-profile-signedout hidden">
+            <p class="side-profile-prompt">Sign in to set up your profile.</p>
+            <button type="button" id="side-profile-signin" class="btn btn-sm">Sign in</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+
+    <!-- ================= CALCULATOR SUB-TABS ================= -->
+    <div class="sub-tabs hidden" id="sub-tabs">
+      <button class="sub-tab active" data-mode="standard" aria-label="Basic / Unique Line" title="Basic / Unique Line">
+<img src="assets/line/Basic_Line_Logo.webp" alt="Basic Line"> /
+        <img src="assets/line/Unique_Line_Logo.webp" alt="Unique Line">
+      </button>
+
+      <button class="sub-tab" data-mode="cx" aria-label="Custom Line" title="Custom Line">
+<img src="assets/line/Custom_Line_Logo.webp" alt="Custom Line">
+      </button>
+
+      <button class="sub-tab" data-mode="cxExpand" aria-label="Custom Line Expand" title="Custom Line Expand">
+<img src="assets/line/Custom_Line_Logo.webp" alt="Custom Line">
+        <img src="assets/line/Expand_Blade_Logo.webp" alt="Expand Blade">
+      </button>
+    </div>
+
+    <!-- ================= STANDARD ================= -->
+    <form id="form-standard" class="calc-form hidden">
+      <fieldset>
+        <label>Blade
+          <select name="blade" required></select>
+        </label>
+      
+        <label>Ratchet
+          <select name="ratchet"></select>
+        </label>
+        <label>Bit
+          <select name="bit"></select>
+        </label>
+      </fieldset>
+
+      <div class="btn-row">
+        <button type="submit" class="btn calc-btn" data-mode="standard" aria-label="Calculate" title="Calculate">
+          <img src="assets/icons/calculator.png" alt="Calculate">
+          <span class="btn-label">Calculate</span>
+        </button>
+        <button type="button" class="btn btn-reset" aria-label="Reset" title="Reset">
+          <img src="assets/icons/undo.png" alt="Reset">
+          <span class="btn-label">Reset</span>
+        </button>
+        <button type="button" class="btn btn-lucky" aria-label="I'm Feeling Lucky">
+          <img src="assets/icons/dice.png" alt="Random">
+          <span class="btn-label">Random</span>
+        </button>
+      </div>
+    </form>
+
+    <!-- ================= CX ================= -->
+    <form id="form-cx" class="calc-form hidden">
+      <fieldset>
+
+        <div class="inline-group">
+          <label>Lock Chip
+            <select name="lockChip" required></select>
+          </label>
+
+          <label>Main Blade
+            <select name="mainBlade" required></select>
+          </label>
+
+          <label>Assist Blade
+            <select name="assistBlade" required></select>
+          </label>
+        </div>
+      
+        <label>Ratchet
+          <select name="ratchet"></select>
+        </label>
+        <label>Bit
+          <select name="bit"></select>
+        </label>
+      </fieldset>
+
+      <div class="btn-row">
+        <button type="submit" class="btn calc-btn" data-mode="cx" aria-label="Calculate" title="Calculate">
+          <img src="assets/icons/calculator.png" alt="Calculate">
+          <span class="btn-label">Calculate</span>
+        </button>
+        <button type="button" class="btn btn-reset" aria-label="Reset" title="Reset">
+          <img src="assets/icons/undo.png" alt="Reset">
+          <span class="btn-label">Reset</span>
+        </button>
+        <button type="button" class="btn btn-lucky" aria-label="I'm Feeling Lucky">
+          <img src="assets/icons/dice.png" alt="Random">
+          <span class="btn-label">Random</span>
+        </button>
+      </div>
+    </form>
+
+    <!-- ================= CX EXPAND ================= -->
+    <form id="form-cxExpand" class="calc-form hidden">
+      <fieldset>
+
+        <div class="inline-group">
+          <label>Lock Chip
+            <select name="lockChip" required></select>
+          </label>
+
+          <label>Metal Blade
+            <select name="metalBlade" required></select>
+          </label>
+
+          <label>Over Blade
+            <select name="overBlade"></select>
+          </label>
+
+          <label>Assist Blade
+            <select name="assistBlade" required></select>
+          </label>
+        </div>
+      
+        <label>Ratchet
+          <select name="ratchet"></select>
+        </label>
+        <label>Bit
+          <select name="bit"></select>
+        </label>
+      </fieldset>
+
+      <div class="btn-row">
+        <button type="submit" class="btn calc-btn" data-mode="cxExpand" aria-label="Calculate" title="Calculate">
+          <img src="assets/icons/calculator.png" alt="Calculate">
+          <span class="btn-label">Calculate</span>
+        </button>
+        <button type="button" class="btn btn-reset" aria-label="Reset" title="Reset">
+          <img src="assets/icons/undo.png" alt="Reset">
+          <span class="btn-label">Reset</span>
+        </button>
+        <button type="button" class="btn btn-lucky" aria-label="I'm Feeling Lucky">
+          <img src="assets/icons/dice.png" alt="Random">
+          <span class="btn-label">Random</span>
+        </button>
+      </div>
+    </form>
+
+    <!-- ================= LIBRARY ================= -->
+    <section id="form-library" class="calc-form hidden">
+      <div class="library-sub-tabs" id="library-sub-tabs">
+        <button type="button" class="library-sub-tab active" data-library-view="search"><span class="sub-tab-ico" style="--sub-ico:url('assets/icons/book1.webp')" aria-hidden="true"></span><span>Search</span></button>
+        <button type="button" class="library-sub-tab" data-library-view="tier"><span class="sub-tab-ico" style="--sub-ico:url('assets/icons/ranking.png')" aria-hidden="true"></span><span>Tier</span></button>
+      </div>
+      <div id="library-panel-search" class="library-panel">
+        <fieldset>
+          <legend>Library Search</legend>
+
+          <div class="library-search-row">
+            <input type="text" id="library-search" placeholder="Search Beyblade parts..." autocomplete="off" />
+          </div>
+
+          <div id="library-filter" class="library-filter">
+            <button type="button" class="filter-btn" data-getall="blades">Blades</button>
+            <button type="button" class="filter-btn" data-getall="bits">Bits</button>
+            <button type="button" class="filter-btn" data-getall="ratchets">Ratchets</button>
+            <button type="button" class="filter-btn" data-getall="assistBlades">Assist Blades</button>
+            <button type="button" class="filter-btn" data-getall="mainBlades">Main Blades</button>
+            <button type="button" class="filter-btn" data-getall="metalBlades">Metal Blades</button>
+            <button type="button" class="filter-btn" data-getall="overBlades">Over Blades</button>
+            <button type="button" class="filter-btn" data-getall="lockChips">Lock Chips</button>
+          </div>
+
+          <div id="library-sort" class="library-sort hidden">
+            <span class="sort-label">Sort:</span>
+            <button type="button" class="sort-btn active" data-sort="name" data-dir="asc">Name ▲</button>
+            <button type="button" class="sort-btn" data-sort="atk">ATK</button>
+            <button type="button" class="sort-btn" data-sort="def">DEF</button>
+            <button type="button" class="sort-btn" data-sort="sta">STA</button>
+            <button type="button" class="sort-btn" data-sort="weight">Weight</button>
+            <button type="button" class="sort-btn" data-sort="height">Height</button>
+          </div>
+
+          <div id="library-results" class="search-results"></div>
+        </fieldset>
+      </div>
+      <div id="library-panel-tier" class="library-panel hidden">
+        <fieldset>
+          <legend>Tier List</legend>
+          <div id="library-tier"></div>
+        </fieldset>
+      </div>
+    </section>
+
+    <!-- ================= IMAGE POPUP ================= -->
+    <div id="image-popup" class="image-popup hidden">
+      <div class="image-popup-backdrop"></div>
+      <div class="image-popup-content">
+        <button type="button" class="image-popup-close">&times;</button>
+        <img id="image-popup-img" src="" alt="Part preview" />
+        <div id="image-popup-name" class="image-popup-name"></div>
+      </div>
+    </div>
+
+    <!-- ================= HISTORY ================= -->
+    <section id="form-history" class="calc-form hidden">
+      <div class="history-sub-tabs" id="history-sub-tabs">
+        <button type="button" class="history-sub-tab active" data-history-view="combos"><span class="sub-tab-ico" style="--sub-ico:url('assets/icons/calculator.png')" aria-hidden="true"></span><span>Last 3 Combos</span></button>
+        <button type="button" class="history-sub-tab" data-history-view="tournaments"><span class="sub-tab-ico" style="--sub-ico:url('assets/icons/tournament.png')" aria-hidden="true"></span><span>Tournaments</span></button>
+      </div>
+      <div id="history-panel-combos" class="history-panel">
+        <fieldset>
+          <legend>History (Last 3 Combos)</legend>
+          <div id="history-list"></div>
+        </fieldset>
+      </div>
+      <div id="history-panel-tournaments" class="history-panel hidden">
+        <fieldset>
+          <legend>Tournament History</legend>
+          <div id="tournament-history-list"></div>
+        </fieldset>
+      </div>
+    </section>
+
+    <!-- ================= SWISS ================= -->
+    <section id="form-swiss" class="calc-form hidden">
+      <div class="tournament-sub-tabs" id="tournament-sub-tabs">
+        <button type="button" class="tournament-sub-tab active" data-tournament-view="hosting">
+          <span class="sub-tab-ico" style="--sub-ico:url('assets/icons/game.png')" aria-hidden="true"></span>
+          <span>Hosting</span>
+        </button>
+        <button type="button" class="tournament-sub-tab" data-tournament-view="ranking">
+          <span class="sub-tab-ico" style="--sub-ico:url('assets/icons/ranking.png')" aria-hidden="true"></span>
+          <span>Ranking</span>
+        </button>
+        <button type="button" class="tournament-sub-tab" data-tournament-view="past">
+          <span class="sub-tab-ico" style="--sub-ico:url('assets/icons/history1.webp')" aria-hidden="true"></span>
+          <span>Past</span>
+        </button>
+        <button type="button" class="tournament-sub-tab" data-tournament-view="hosts">
+          <svg class="sub-tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V9l7-5 7 5v12"/><path d="M9 21v-6h6v6"/></svg>
+          <span>Hosts</span>
+        </button>
+      </div>
+      <div id="tournament-panel-hosting" class="tournament-panel">
+        <fieldset>
+          <legend>Tournament</legend>
+          <div id="swiss-setup">
+            <p class="swiss-hint">Create a tournament and share the room code — players self-register with their decks from the Open Tournaments list below.</p>
+            <div class="swiss-actions">
+              <button type="button" id="swiss-generate" class="btn">
+              <img src="assets/icons/tournament.png" alt=""
+                   onerror="this.style.display='none';">
+              <span>Create Tournament</span>
+            </button>
+            </div>
+            <div class="swiss-rooms-section hidden" id="my-tournaments-section">
+              <div class="swiss-rooms-section-header">
+                <h3 class="swiss-rooms-heading">My Tournaments</h3>
+              </div>
+              <p class="swiss-rooms-hint">Tournaments you host. Sign in to see them on any device.</p>
+              <span id="my-tournaments-status" class="swiss-join-status"></span>
+              <div id="my-tournaments-list" class="swiss-rooms-list"></div>
+            </div>
+            <div class="swiss-rooms-section">
+              <div class="swiss-rooms-section-header">
+                <h3 class="swiss-rooms-heading">Open Tournaments</h3>
+                <div class="swiss-rooms-actions"><button type="button" id="swiss-rooms-tutorial" class="btn btn-sm" title="How to join a tournament" aria-label="How to join a tournament">
+                  <img src="assets/icons/book1.webp" alt="" onerror="this.style.display='none'">
+                  <span>Manual</span>
+                </button>
+                <button type="button" id="swiss-rooms-refresh" class="btn btn-sm">
+                  <img src="assets/icons/refresh-page-option.png" alt=""
+                       onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','&#x21BB;');">
+                  <span>Refresh</span>
+                </button></div>
+              </div>
+              <p class="swiss-rooms-hint">Tap a tournament to join — as co-host (with the host code), participant (register your name + deck), or viewer (watch only).</p>
+              <span id="swiss-rooms-status" class="swiss-join-status"></span>
+              <div id="swiss-rooms-list" class="swiss-rooms-list"></div>
+            </div>
+          </div>
+          <div id="swiss-view"></div>
+        </fieldset>
+      </div>
+      <div id="tournament-panel-ranking" class="tournament-panel hidden">
+        <fieldset>
+          <legend>Ranking</legend>
+          <div id="tournament-ranking-list"></div>
+        </fieldset>
+      </div>
+      <div id="tournament-panel-past" class="tournament-panel hidden">
+        <fieldset>
+          <legend>Past Tournaments</legend>
+          <p class="swiss-rooms-hint">Finished tournaments — anyone can watch, no sign-in needed. Tap one to see every match and the final results.</p>
+          <div class="swiss-rooms-section-header"><div class="swiss-rooms-actions"><button type="button" id="past-tournaments-refresh" class="btn btn-sm">
+            <img src="assets/icons/refresh-page-option.png" alt="" onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','&#x21BB;');">
+            <span>Refresh</span>
+          </button></div></div>
+          <span id="past-tournaments-status" class="swiss-join-status"></span>
+          <div id="past-tournaments-list" class="swiss-rooms-list"></div>
+        </fieldset>
+      </div>
+      <div id="tournament-panel-hosts" class="tournament-panel hidden">
+        <fieldset>
+          <legend>Hosts</legend>
+          <p class="swiss-rooms-hint">The judges and organizers who run tournaments here. Tap a name to see their profile.</p>
+          <div id="tournament-hosts-list"></div>
+        </fieldset>
+      </div>
+    </section>
+
+    <!-- ================= REVOX ================= -->
+    <section id="form-revox" class="calc-form hidden">
+      <fieldset>
+        <legend>Revox Members</legend>
+        <div id="revox-admin-form" class="revox-admin-form hidden">
+          <button type="button" id="revox-add-btn" class="btn btn-sm revox-icon-btn" title="Add a result" aria-label="Add a result"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg><span class="revox-add-label">Add Result</span></button>
+        </div>
+        <div id="revox-member-submit" class="revox-member-submit hidden">
+          <button type="button" id="revox-submit-btn" class="btn btn-sm revox-icon-btn" title="Submit your result for approval"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg><span>Submit My Result</span></button>
+        </div>
+        <div id="revox-pending-list" class="revox-pending-list"></div>
+        <div id="revox-ranking-list"></div>
+      </fieldset>
+    </section>
+
+    <!-- ================= DASHBOARD ================= -->
+    <section id="form-dashboard" class="calc-form hidden">
+      <fieldset>
+        <legend>Dashboard</legend>
+        <div id="dashboard-content" class="dashboard-content"></div>
+      </fieldset>
+    </section>
+
+    <!-- ================= DECK ================= -->
+    <section id="form-deck" class="calc-form">
+      <fieldset>
+        <legend>Deck (3 Slots)</legend>
+        <div class="deck-selector" id="deck-selector"></div>
+        <div class="deck-name-row">
+          <input type="text" id="deck-name" class="deck-name-input" placeholder="Deck name" maxlength="40" autocomplete="off" />
+        </div>
+        <div class="deck-toolbar">
+          <button type="button" id="deck-reset" class="btn btn-reset" aria-label="Delete Deck" title="Delete this deck">
+            <img src="assets/icons/delete.png" alt=""
+                 onerror="this.style.display='none';">
+          <span class="btn-label">Delete</span>
+        </button>
+          <button type="button" id="deck-shuffle" class="btn btn-shuffle" aria-label="Shuffle Deck" title="Shuffle Deck">
+            <img src="assets/icons/shuffle.png" alt="Shuffle"
+                 onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','&#x1F3B2;');">
+            <span class="btn-label">Shuffle</span>
+          </button>
+          <button type="button" id="deck-download" class="btn btn-download" aria-label="Download Deck as PNG" title="Download Deck as PNG">
+            <img src="assets/icons/download.png" alt="Download"
+                 onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','&#x2B07;');">
+            <span class="btn-label">Download</span>
+          </button>
+          <button type="button" id="deck-share" class="btn btn-share" aria-label="Share Deck" title="Share Deck">
+            <img src="assets/icons/share.png" alt="Share"
+                 onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','&#x1F517;');">
+            <span class="btn-label">Share</span>
+          </button>
+          <button type="button" id="deck-copy" class="btn btn-copy" aria-label="Copy Deck for Tournament Registration" title="Copy this deck — paste into a tournament registration form">
+            <img src="assets/icons/copy.png" alt="Copy"
+                 onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','&#x1F4CB;');">
+            <span class="btn-label">Copy</span>
+          </button>
+          <button type="button" id="deck-paste" class="btn btn-paste" aria-label="Paste a copied deck" title="Paste a copied deck">
+            <img src="assets/icons/paste.png" alt="Paste"
+                 onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','&#x1F4CB;');">
+            <span class="btn-label">Paste</span>
+          </button>
+        </div>
+        <div id="deck-list"></div>
+      </fieldset>
+    </section>
+
+    <!-- ================= BATTLE ROYALE ================= -->
+    <section id="form-battleroyale" class="calc-form hidden">
+      <fieldset>
+        <legend>Battle Royale</legend>
+        <div class="br-sub-tabs hidden" id="br-sub-tabs">
+          <button type="button" class="br-sub-tab active" data-br-view="battle">
+            <span class="sub-tab-ico" style="--sub-ico:url('assets/icons/battle-royal.png')" aria-hidden="true"></span>
+            <span>Battle</span>
+          </button>
+          <button type="button" class="br-sub-tab" data-br-view="deck">
+            <span class="sub-tab-ico" style="--sub-ico:url('assets/icons/cards.png')" aria-hidden="true"></span>
+            <span>Deck</span>
+          </button>
+          <button type="button" class="br-sub-tab" data-br-view="shop">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:16px;height:16px;flex:0 0 auto;"><path d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zm10 0c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2zM7.16 14h9.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1 1 0 0 0 21.16 5H5.21l-.94-2H1v2h2l3.6 7.59-1.35 2.44C3.52 16.37 4.48 18 6 18h12v-2H7.16l.99-1.81z"/></svg>
+            <span>Shop</span>
+          </button>
+        </div>
+        <div id="br-panel-battle" class="br-panel">
+          <p class="br-intro">Your tier is set by your tournament win rate <strong>and</strong> how many battles you’ve played. You can only challenge players in your own tier — both stake an equal points wager and a Judge declares the winner, who takes the pot.</p>
+          <div id="br-content"></div>
+        </div>
+        <div id="br-panel-shop" class="br-panel hidden">
+          <p class="br-empty">The Shop is coming soon — spend your Battle Royale points here.</p>
+        </div>
+        <div id="br-panel-deck" class="br-panel hidden"></div>
+      </fieldset>
+    </section>
+
+    <!-- ================= FRIENDS ================= -->
+    <section id="form-friends" class="calc-form hidden">
+      <fieldset>
+        <legend>Friends</legend>
+        <div id="friends-content"></div>
+      </fieldset>
+    </section>
+
+    <!-- ================= REEL ================= -->
+    <section id="form-reel" class="calc-form hidden">
+      <fieldset>
+        <legend>Buzz Bey</legend>
+        <div class="reel-sub-tabs" id="reel-sub-tabs">
+          <button type="button" class="reel-sub-tab active" data-reel-region="local"><span class="sub-tab-ico" style="--sub-ico:url('assets/icons/petronas-twin-tower.png')" aria-hidden="true"></span><span>Local</span></button>
+          <button type="button" class="reel-sub-tab" data-reel-region="international"><span class="sub-tab-ico" style="--sub-ico:url('assets/icons/international.png')" aria-hidden="true"></span><span>International</span></button>
+          <button type="button" class="reel-sub-tab" data-reel-region="japan"><span class="sub-tab-ico" style="--sub-ico:url('assets/icons/fuji.png')" aria-hidden="true"></span><span>Japan</span></button>
+        </div>
+        <div id="reel-list-local" class="reel-embed reel-panel"></div>
+        <div id="reel-list-international" class="reel-embed reel-panel hidden"></div>
+        <div id="reel-list-japan" class="reel-embed reel-panel hidden"></div>
+      </fieldset>
+    </section>
+
+    <!-- ================= BATTLE PASS ================= -->
+    <section id="form-battlepass" class="calc-form hidden">
+      <fieldset>
+        <legend>Battle Pass</legend>
+        <p class="bp-help">Connect to a <strong>BEYBLADE_TOOL01</strong> launcher over Bluetooth to read your launch data. Requires Chrome or Edge on desktop / Android, or the <a href="https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055" target="_blank" rel="noopener">Bluefy</a> browser on iOS (Safari and Chrome iOS don't support Web Bluetooth).</p>
+
+        <div class="bp-actions">
+          <button type="button" id="bp-connect" class="btn">
+            <img src="assets/icons/link.png" alt="" onerror="this.style.display='none'">
+            <span class="btn-label">Connect</span>
+          </button>
+          <button type="button" id="bp-disconnect" class="btn btn-reset" disabled>
+            <img src="assets/icons/unlink.png" alt="" onerror="this.style.display='none'">
+            <span class="btn-label">Disconnect</span>
+          </button>
+        </div>
+        <div id="bp-status" class="bp-status">Not connected.</div>
+        <div class="bp-actions">
+          <button type="button" id="bp-clear" class="btn btn-reset" disabled>
+            <img src="assets/icons/delete.png" alt="" onerror="this.style.display='none'">
+            <span class="btn-label">Clear Data</span>
+          </button>
+        </div>
+        <div id="bp-results" class="bp-results"></div>
+      </fieldset>
+    </section>
+
+
+    <!-- ================= SETTINGS ================= -->
+    <section id="form-settings" class="calc-form hidden">
+      <fieldset>
+        <legend>Settings</legend>
+        <div class="setting-item">
+          <span class="setting-label-text">Theme</span>
+          <div class="setting-dropdown" id="setting-theme">
+            <button type="button" class="setting-dropdown-btn" data-value="dark">
+              <span class="setting-dropdown-text">Dark</span>
+              <span class="setting-dropdown-arrow">&#9662;</span>
+            </button>
+            <div class="setting-dropdown-menu hidden">
+              <div class="setting-dropdown-option active" data-value="dark">Dark</div>
+              <div class="setting-dropdown-option" data-value="light">Light</div>
+              <div class="setting-dropdown-option" data-value="space">Space</div>
+              <div class="setting-dropdown-option" data-value="tropical">Tropical</div>
+              <div class="setting-dropdown-option" data-value="stormy">Stormy</div>
+              <div class="setting-dropdown-option" data-value="mono">Monochrome</div>
+              <div class="setting-dropdown-option" data-value="love">Love</div>
+              <div class="setting-dropdown-option" data-value="forest">Forest</div>
+              <div class="setting-dropdown-option hidden" data-value="revox">Revox</div>
+              <div class="setting-dropdown-option hidden" data-value="gold">Gold</div>
+              <div class="setting-dropdown-option hidden" data-value="silver">Silver</div>
+              <div class="setting-dropdown-option hidden" data-value="bronze">Bronze</div>
+              <div class="setting-dropdown-option hidden" data-value="sorcerersupreme">Sorcerer Supreme</div>
+              <div class="setting-dropdown-option hidden" data-value="deepsea">Deep Sea</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="setting-item">
+          <span class="setting-label-text">Stat display</span>
+          <div class="setting-dropdown" id="setting-stat-display">
+            <button type="button" class="setting-dropdown-btn" data-value="bar">
+              <span class="setting-dropdown-text">Bar</span>
+              <span class="setting-dropdown-arrow">&#9662;</span>
+            </button>
+            <div class="setting-dropdown-menu hidden">
+              <div class="setting-dropdown-option active" data-value="bar">Bar</div>
+              <div class="setting-dropdown-option" data-value="radar">Radar</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="setting-item">
+          <span class="setting-label-text">Additional button mode</span>
+          <div class="setting-dropdown" id="setting-random-mode">
+            <button type="button" class="setting-dropdown-btn" data-value="random">
+              <span class="setting-dropdown-text">Random</span>
+              <span class="setting-dropdown-arrow">&#9662;</span>
+            </button>
+            <div class="setting-dropdown-menu hidden">
+              <div class="setting-dropdown-option active" data-value="random">Random</div>
+              <div class="setting-dropdown-option" data-value="meta">Meta</div>
+            </div>
+          </div>
+        </div>
+        <div class="setting-item">
+          <span class="setting-label-text">Side panel</span>
+          <div class="setting-dropdown" id="setting-side-panel">
+            <button type="button" class="setting-dropdown-btn" data-value="normal">
+              <span class="setting-dropdown-text">Normal</span>
+              <span class="setting-dropdown-arrow">&#9662;</span>
+            </button>
+            <div class="setting-dropdown-menu hidden">
+              <div class="setting-dropdown-option active" data-value="normal">Normal</div>
+              <div class="setting-dropdown-option" data-value="tier">Tier</div>
+            </div>
+          </div>
+        </div>
+        <p class="setting-hint">What the desktop side panel shows: the combo and Best Parts carousels, or just the tier list. Hidden on narrow screens.</p>
+
+        <div class="setting-item">
+          <span class="setting-label-text">Tournament planner</span>
+          <div class="setting-dropdown" id="setting-planner-mode">
+            <button type="button" class="setting-dropdown-btn" data-value="simple">
+              <span class="setting-dropdown-text">Default</span>
+              <span class="setting-dropdown-arrow">&#9662;</span>
+            </button>
+            <div class="setting-dropdown-menu hidden">
+              <div class="setting-dropdown-option active" data-value="simple">Default</div>
+              <div class="setting-dropdown-option" data-value="advanced">Advanced</div>
+            </div>
+          </div>
+        </div>
+        <p class="setting-hint">How Create Tournament opens: Default shows the whole planner on one page; Advanced walks through it one step at a time.</p>
+      </fieldset>
+    </section>
+
+    <!-- ================= RESULT ================= -->
+    <!-- The calculator result opens as a popup over the page (calculator.js
+         shows the overlay whenever #result is shown). -->
+    <div id="result-popup" class="popup-overlay result-popup hidden" role="dialog" aria-modal="true" aria-label="Combo result">
+      <div class="result-popup-card">
+        <button type="button" class="result-popup-close" aria-label="Close">&times;</button>
+        <div id="result" class="result hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= FOOTER ================= -->
+  <footer class="app-footer">
+    <div class="footer-inner">
+      <span>X Optimizer</span>
+      <span class="footer-dot">•</span>
+      <span>Created by <strong>RvX Ashwolf</strong></span>
+      <span>Powered by <a href="https://teamrevox.com/" target="_blank" rel="noopener noreferrer"><img
+            src="assets/icons/revoxName.webp" alt="Revox" class="footer-logo"></a></span>
+    </div>
+  </footer>
+
+  <!-- ================= EDIT TOURNAMENT NAME POPUP ================= -->
+  <div id="edit-tournament-name-popup" class="popup-overlay hidden">
+    <div class="popup-card">
+      <h2 class="popup-title">Tournament Name</h2>
+      <p class="popup-text">Leave blank to remove the name.</p>
+      <input id="edit-tournament-name-input" type="text" class="tournament-name-input" placeholder="e.g. Spring Cup 2026" maxlength="80" autocomplete="off" />
+      <div class="popup-actions">
+        <button type="button" id="edit-tournament-name-save" class="btn">Save</button>
+        <button type="button" id="edit-tournament-name-cancel" class="btn popup-cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= EDIT PARTICIPANTS POPUP ================= -->
+  <div id="edit-participants-popup" class="popup-overlay hidden">
+    <div class="popup-card bey-check-card">
+      <h2 class="popup-title">Add Participant</h2>
+      <p class="popup-text">Add one player with their deck.</p>
+      <label class="tournament-name-label" for="add-participant-name">Name</label>
+      <input id="add-participant-name" type="text" class="tournament-name-input" placeholder="e.g. Alice" maxlength="60" autocomplete="off" />
+      <p class="popup-text register-deck-hint">Build the 3-combo deck this player brings. The judge sees this deck at every match. Tip: copy a deck from the Deck tab, then paste it here.</p>
+      <div class="bey-check-slots" id="add-participant-deck-slots"></div>
+      <div class="register-deck-actions">
+        <button type="button" id="add-participant-paste" class="btn btn-sm">Paste from Deck tab</button>
+      </div>
+      <div id="edit-participants-status" class="swiss-join-status"></div>
+      <div class="popup-actions bey-check-actions">
+        <button type="button" id="edit-participants-save" class="btn">Add</button>
+        <button type="button" id="edit-participants-cancel" class="btn popup-cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= JOIN-CHOICE POPUP ================= -->
+  <div id="tournament-join-choice-popup" class="popup-overlay hidden">
+    <div class="popup-card">
+      <h2 class="popup-title">Join Tournament</h2>
+      <p class="popup-text" id="tournament-join-choice-subtitle"></p>
+      <div class="tournament-mode-choices">
+        <button type="button" id="tournament-join-cohost" class="tournament-mode-btn">
+          <span class="tournament-mode-name">Co-host</span>
+          <span class="tournament-mode-desc">Help score matches. Requires the host code from the tournament organizer.</span>
+        </button>
+        <button type="button" id="tournament-join-participant" class="tournament-mode-btn">
+          <span class="tournament-mode-name">Participant</span>
+          <span class="tournament-mode-desc">Sign in with your name and deck (deck pre-fills every match), or play as a guest — guests can skip the deck.</span>
+        </button>
+        <button type="button" id="tournament-join-viewer" class="tournament-mode-btn">
+          <span class="tournament-mode-name">Viewer</span>
+          <span class="tournament-mode-desc">Watch live — no scoring, no registration.</span>
+        </button>
+      </div>
+      <button type="button" id="tournament-join-choice-cancel" class="btn popup-cancel">Cancel</button>
+    </div>
+  </div>
+
+  <!-- ================= CO-HOST CODE POPUP ================= -->
+  <div id="tournament-cohost-code-popup" class="popup-overlay hidden">
+    <div class="popup-card">
+      <h2 class="popup-title">Co-host Code</h2>
+      <p class="popup-text" id="tournament-cohost-code-subtitle"></p>
+      <input id="tournament-cohost-code-input" type="text" class="tournament-name-input" placeholder="Host code" maxlength="8" autocomplete="off" spellcheck="false" />
+      <div id="tournament-cohost-code-status" class="swiss-join-status"></div>
+      <div class="popup-actions">
+        <button type="button" id="tournament-cohost-code-submit" class="btn">Join</button>
+        <button type="button" id="tournament-cohost-code-cancel" class="btn popup-cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= REGISTRATION POPUP ================= -->
+  <div id="register-popup" class="popup-overlay hidden">
+    <div class="popup-card bey-check-card">
+      <h2 class="popup-title">Register</h2>
+      <p class="popup-text bey-check-subtitle" id="register-subtitle"></p>
+      <label class="tournament-name-label" for="register-name-input">Your Name</label>
+      <input id="register-name-input" type="text" class="tournament-name-input" placeholder="e.g. Alice" maxlength="60" autocomplete="off" />
+      <p class="popup-text register-deck-hint">Build the 3-combo deck you'll bring. The judge sees this deck at every match. Tap a slot to build it, or drag a slot by its handle to reorder.</p>
+      <div class="bey-check-slots" id="register-deck-slots"></div>
+      <div id="register-status" class="swiss-join-status"></div>
+      <div class="popup-actions bey-check-actions">
+        <button type="button" id="register-submit" class="btn">Register</button>
+        <button type="button" id="register-cancel" class="btn popup-cancel"><img src="assets/icons/exit-button.png" alt="" onerror="this.style.display='none'"><span class="btn-label">Cancel</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SIGN IN POPUP ================= -->
+  <div id="signin-popup" class="popup-overlay hidden">
+    <div class="popup-card">
+      <h2 class="popup-title" id="signin-title">Sign in</h2>
+      <p class="popup-text" id="signin-subtitle">Sign in with your email to host tournaments.</p>
+
+      <div id="signin-username-row" class="hidden">
+        <label class="tournament-name-label" for="signin-username">Username</label>
+        <input id="signin-username" type="text" class="tournament-name-input" placeholder="Your display name" maxlength="30" autocomplete="off" />
+      </div>
+
+      <label class="tournament-name-label" for="signin-email">Email</label>
+      <input id="signin-email" type="email" class="tournament-name-input" placeholder="you@example.com" autocomplete="email" />
+
+      <label class="tournament-name-label" for="signin-password">Password</label>
+      <input id="signin-password" type="password" class="tournament-name-input" placeholder="At least 6 characters" autocomplete="current-password" />
+
+      <div id="signin-password2-row" class="hidden">
+        <label class="tournament-name-label" for="signin-password2">Confirm password</label>
+        <input id="signin-password2" type="password" class="tournament-name-input" placeholder="Re-type your password" autocomplete="new-password" />
+      </div>
+
+      <div id="signin-status" class="swiss-join-status"></div>
+
+      <div class="popup-actions">
+        <button type="button" id="signin-submit" class="btn">Sign in</button>
+        <button type="button" id="signin-cancel" class="btn popup-cancel">Cancel</button>
+      </div>
+      <div class="signin-links">
+        <button type="button" id="signin-toggle" class="signin-linkbtn">No account yet? Sign up</button>
+        <button type="button" id="signin-reset" class="signin-linkbtn">Forgot password?</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= BEY CHECK POPUP ================= -->
+  <div id="bey-check-popup" class="popup-overlay hidden">
+    <div class="popup-card bey-check-card">
+      <h2 class="popup-title">Bey Check</h2>
+      <p class="popup-text bey-check-subtitle" id="bey-check-subtitle"></p>
+      <div class="bey-check-tabs" id="bey-check-tabs">
+        <button type="button" class="bey-check-tab active" data-side="a"></button>
+        <button type="button" class="bey-check-tab" data-side="b"></button>
+      </div>
+      <div class="bey-check-slots" id="bey-check-slots"></div>
+      <div id="bey-check-status" class="swiss-join-status"></div>
+      <div class="popup-actions bey-check-actions">
+        <button type="button" id="bey-check-scoreboard" class="btn">Scoreboard</button>
+        <button type="button" id="bey-check-score" class="btn">Score Match</button>
+        <button type="button" id="bey-check-cancel" class="btn popup-cancel">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MANUAL SCORE POPUP ================= -->
+  <div id="manual-score-popup" class="popup-overlay hidden">
+    <div class="popup-card">
+      <h2 class="popup-title">Score Match</h2>
+      <p class="popup-subtitle">Type the final score for each player.</p>
+      <div class="manual-score-rows" id="manual-score-rows">
+        <label class="manual-score-row">
+          <span class="manual-score-name" id="manual-score-name-a"></span>
+          <input type="number" id="manual-score-a" class="tournament-name-input manual-score-input"
+                 inputmode="numeric" min="0" step="1" value="0">
+        </label>
+        <label class="manual-score-row">
+          <span class="manual-score-name" id="manual-score-name-b"></span>
+          <input type="number" id="manual-score-b" class="tournament-name-input manual-score-input"
+                 inputmode="numeric" min="0" step="1" value="0">
+        </label>
+      </div>
+      <div id="manual-score-status" class="swiss-join-status"></div>
+      <div class="popup-actions">
+        <button type="button" id="manual-score-save" class="btn">Save Score</button>
+        <button type="button" id="manual-score-cancel" class="btn popup-cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= BEY CHECK SLOT POPUP (combo builder) ================= -->
+  <div id="bey-check-slot-popup" class="popup-overlay hidden">
+    <div class="popup-card bey-check-slot-card">
+      <h2 class="popup-title">Build Combo</h2>
+      <p class="popup-text bey-check-slot-subtitle" id="bey-check-slot-subtitle"></p>
+
+      <div id="bey-check-slot-fields" class="deck-edit-fields"></div>
+
+      <div id="bey-check-slot-status" class="bey-check-slot-status"></div>
+      <div class="popup-actions bey-check-slot-actions">
+        <button type="button" id="bey-check-slot-save" class="btn bey-check-slot-action-btn" aria-label="Save" title="Save">
+          <img src="assets/icons/diskette.png" alt="Save"
+               onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','&#x2713;');">
+          <span class="btn-label">Save</span>
+        </button>
+        <button type="button" id="bey-check-slot-clear" class="btn btn-reset bey-check-slot-action-btn" aria-label="Clear" title="Clear">
+          <img src="assets/icons/delete.png" alt="Clear"
+               onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','&#x232B;');">
+          <span class="btn-label">Reset</span>
+        </button>
+        <button type="button" id="bey-check-slot-cancel" class="btn popup-cancel bey-check-slot-action-btn" aria-label="Cancel" title="Cancel">
+          <img src="assets/icons/exit-button.png" alt="Cancel"
+               onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','&#x2715;');">
+          <span class="btn-label">Cancel</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= TOURNAMENT FORMAT POPUP ================= -->
+  <div id="tournament-mode-popup" class="popup-overlay hidden">
+    <div class="popup-card">
+      <h2 class="popup-title">Tournament Format</h2>
+      <label class="tournament-name-label" for="tournament-name-input">Tournament Name <span class="tournament-name-optional">(optional)</span></label>
+      <input id="tournament-name-input" type="text" class="tournament-name-input" placeholder="e.g. Spring Cup 2026" maxlength="80" autocomplete="off" />
+      <div class="tournament-mode-choices">
+        <button type="button" id="tournament-mode-swiss" class="tournament-mode-btn">
+          <span class="tournament-mode-name">Swiss</span>
+          <span class="tournament-mode-desc">Group stage with Swiss rounds. You'll be asked whether to add a Top 8 knockout after.</span>
+        </button>
+        <button type="button" id="tournament-mode-roundrobin" class="tournament-mode-btn">
+          <span class="tournament-mode-name">Round Robin</span>
+          <span class="tournament-mode-desc">Group stage where everyone plays everyone once. Rounds are set by group size. You'll be asked whether to add a Top 8 knockout after.</span>
+        </button>
+        <button type="button" id="tournament-mode-single" class="tournament-mode-btn">
+          <span class="tournament-mode-name">Single Elimination</span>
+          <span class="tournament-mode-desc">Any number of players, direct knockout — no group stage. Bracket auto-sizes to the next power of 2; empty slots become BYEs that auto-advance.</span>
+        </button>
+        <button type="button" id="tournament-mode-double" class="tournament-mode-btn">
+          <span class="tournament-mode-name">Double Elimination</span>
+          <span class="tournament-mode-desc">Winners and losers brackets — one loss drops you to the losers side, two puts you out. The grand final resets if the losers-bracket player wins it. Needs at least 3 players.</span>
+        </button>
+      </div>
+      <button type="button" id="tournament-mode-cancel" class="btn popup-cancel">Cancel</button>
+    </div>
+  </div>
+
+  <!-- ================= TOP 8 POPUP ================= -->
+  <div id="tournament-top-eight-popup" class="popup-overlay hidden">
+    <div class="popup-card">
+      <h2 class="popup-title">Add a knockout?</h2>
+      <p class="popup-subtitle">After the group stage, advance the top finishers into a knockout bracket?</p>
+      <div class="tournament-mode-choices">
+        <button type="button" id="tournament-top-eight-yes" class="tournament-mode-btn">
+          <span class="tournament-mode-name">Yes — add a knockout</span>
+          <span class="tournament-mode-desc">Top finishers advance into a knockout bracket after the group stage. You'll pick the size next.</span>
+        </button>
+        <button type="button" id="tournament-top-eight-no" class="tournament-mode-btn">
+          <span class="tournament-mode-name">No — Swiss only</span>
+          <span class="tournament-mode-desc">Final standings come from combined group records, no knockout.</span>
+        </button>
+      </div>
+      <button type="button" id="tournament-top-eight-cancel" class="btn popup-cancel">Cancel</button>
+    </div>
+  </div>
+
+  <!-- ================= TOURNAMENT SHARE POPUP ================= -->
+  <div id="tournament-share-popup" class="popup-overlay hidden">
+    <div class="popup-card tournament-share-card">
+      <h2 class="popup-title">Share Tournament</h2>
+      <p class="popup-text tournament-share-subtitle" id="tournament-share-subtitle"></p>
+
+      <!-- Date and Time side by side, each with a one-tap "now" fill. -->
+      <div class="share-grid">
+        <div class="share-field">
+          <div class="share-label-row">
+            <label class="tournament-name-label" for="share-date-input">Date</label>
+            <button type="button" class="share-quick" id="share-date-today">Today</button>
+          </div>
+          <input id="share-date-input" type="date" class="tournament-name-input" />
+        </div>
+        <div class="share-field">
+          <div class="share-label-row">
+            <label class="tournament-name-label" for="share-time-input">Time</label>
+            <button type="button" class="share-quick" id="share-time-now">Now</button>
+          </div>
+          <input id="share-time-input" type="time" class="tournament-name-input" />
+        </div>
+      </div>
+
+      <div class="share-grid">
+        <div class="share-field">
+          <label class="tournament-name-label">Stadium</label>
+          <div class="setting-dropdown share-dropdown" id="share-stadium-input">
+            <button type="button" class="setting-dropdown-btn share-dropdown-btn" data-value="Xtreme">
+              <span class="setting-dropdown-text">Xtreme</span>
+              <span class="setting-dropdown-arrow">&#9662;</span>
+            </button>
+            <div class="setting-dropdown-menu hidden">
+              <div class="setting-dropdown-option" data-value="Xtreme">Xtreme</div>
+              <div class="setting-dropdown-option" data-value="Double Xtreme">Double Xtreme</div>
+              <div class="setting-dropdown-option" data-value="Infinity">Infinity</div>
+            </div>
+          </div>
+        </div>
+        <div class="share-field">
+          <label class="tournament-name-label">Rule</label>
+          <div class="setting-dropdown share-dropdown" id="share-rule-input">
+            <button type="button" class="setting-dropdown-btn share-dropdown-btn" data-value="Official">
+              <span class="setting-dropdown-text">Official</span>
+              <span class="setting-dropdown-arrow">&#9662;</span>
+            </button>
+            <div class="setting-dropdown-menu hidden">
+              <div class="setting-dropdown-option" data-value="Official">Official</div>
+              <div class="setting-dropdown-option" data-value="Unofficial">Unofficial</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <label class="tournament-name-label" for="share-remark-input">Remark</label>
+      <textarea id="share-remark-input" class="tournament-name-input tournament-share-remark" rows="3" placeholder="Anything else to mention..."></textarea>
+
+
+      <label class="tournament-name-label">Poster</label>
+      <div class="share-poster" id="share-poster">
+        <button type="button" class="share-poster-drop" id="share-poster-pick">
+          <span class="share-poster-empty" id="share-poster-empty">Add a poster or banner</span>
+          <img class="share-poster-img hidden" id="share-poster-img" alt="">
+        </button>
+        <input type="file" id="share-poster-file" accept="image/*" class="hidden">
+        <div class="share-poster-row">
+          <span class="share-poster-note" id="share-poster-note">Optional. Shown on the tournament in Open Tournaments.</span>
+          <button type="button" class="share-poster-clear hidden" id="share-poster-clear">Remove</button>
+        </div>
+      </div>
+
+      <div class="popup-actions">
+        <button type="button" id="tournament-share-submit" class="btn">Share</button>
+        <button type="button" id="tournament-share-cancel" class="btn popup-cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  </div>
+
+  <!-- ================= REVOX ADD RESULT POPUP ================= -->
+  <div id="revox-add-popup" class="popup-overlay hidden">
+    <div class="popup-card">
+      <h2 class="popup-title">Add Result</h2>
+      <label class="tournament-name-label" for="revox-add-tournament">Tournament</label>
+      <input id="revox-add-tournament" type="text" class="tournament-name-input" placeholder="Tournament name" maxlength="80" autocomplete="off" />
+      <label class="tournament-name-label" for="revox-add-date">Date</label>
+      <input id="revox-add-date" type="date" class="tournament-name-input" />
+      <label class="tournament-name-label" for="revox-add-name">Name</label>
+      <input id="revox-add-name" type="text" class="tournament-name-input" placeholder="Member name" maxlength="60" autocomplete="off" list="revox-name-options" />
+      <datalist id="revox-name-options"></datalist>
+      <label class="tournament-name-label">Placing</label>
+      <div class="setting-dropdown revox-points-dropdown" id="revox-add-placing">
+        <button type="button" class="setting-dropdown-btn" data-value="">
+          <span class="setting-dropdown-text">Placing</span>
+          <span class="setting-dropdown-arrow">&#9662;</span>
+        </button>
+        <div class="setting-dropdown-menu hidden">
+          <div class="setting-dropdown-option" data-value="1">1st</div>
+          <div class="setting-dropdown-option" data-value="2">2nd</div>
+          <div class="setting-dropdown-option" data-value="3">3rd</div>
+          <div class="setting-dropdown-option" data-value="4">Others</div>
+        </div>
+      </div>
+      <label class="tournament-name-label">Points</label>
+      <div id="revox-add-points" class="revox-points-display">—</div>
+      <div id="revox-add-evidence-row" class="revox-evidence-row hidden">
+        <label class="tournament-name-label" for="revox-add-evidence">Reference Photo</label>
+        <input id="revox-add-evidence" type="file" accept="image/*" class="revox-evidence-input" />
+        <img id="revox-add-evidence-preview" class="revox-evidence-preview hidden" alt="Reference photo preview" />
+      </div>
+      <div id="revox-add-status" class="tournament-password-status"></div>
+      <div class="popup-actions">
+        <button type="button" id="revox-add-confirm" class="btn">Add</button>
+        <button type="button" id="revox-add-cancel" class="btn popup-cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= REVOX HISTORY POPUP ================= -->
+  <div id="revox-history-popup" class="popup-overlay hidden">
+    <div class="popup-card">
+      <div class="revox-history-profile">
+        <div class="revox-history-cover">
+          <img id="revox-history-banner" class="revox-history-banner" alt="" />
+          <img id="revox-history-photo" class="revox-history-photo" alt="" />
+        </div>
+        <div class="revox-history-id">
+          <h2 class="popup-title" id="revox-history-title">Member</h2>
+          <div id="revox-history-tags" class="revox-history-tags"></div>
+        </div>
+        <p id="revox-history-bio" class="revox-history-bio"></p>
+        <p id="revox-history-winrate" class="revox-history-winrate hidden"></p>
+      </div>
+      <div id="revox-history-list"></div>
+      <div class="popup-actions">
+        <button type="button" id="revox-history-add-friend" class="btn hidden">Add Friend</button>
+        <button type="button" id="revox-history-close" class="btn popup-cancel">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SUB-HOSTS POPUP ================= -->
+  <div id="tournament-cohosts-popup" class="popup-overlay hidden">
+    <div class="popup-card">
+      <h2 class="popup-title">Sub-hosts</h2>
+      <p class="popup-text">Anyone signed in with one of these usernames gets full co-host access &mdash; no host code needed.</p>
+      <label class="tournament-name-label" for="cohost-username-input">Username</label>
+      <div class="cohost-add-row">
+        <input id="cohost-username-input" type="text" class="tournament-name-input" placeholder="e.g. RvX-Khal" maxlength="30" autocomplete="off" />
+        <button type="button" id="cohost-username-add" class="btn btn-sm">Add</button>
+      </div>
+      <div id="cohost-suggest" class="cohost-suggest hidden"></div>
+      <div id="cohost-list"></div>
+      <div class="popup-actions">
+        <button type="button" id="tournament-cohosts-close" class="btn popup-cancel">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= PROFILE VIEW DROPDOWN ================= -->
+  <div id="profile-view-popup" class="profile-view-dropdown hidden">
+    <div class="profile-view-cover">
+      <img id="profile-view-banner" class="profile-view-banner" alt="" />
+      <img id="profile-view-photo" class="profile-view-photo" alt="" />
+    </div>
+    <h2 id="profile-view-name" class="profile-view-name">Profile</h2>
+    <div id="profile-view-tags" class="profile-view-tags"></div>
+    <p id="profile-view-bio" class="profile-view-bio"></p>
+    <p id="profile-view-winrate" class="profile-view-winrate hidden"></p>
+    <div id="profile-view-status" class="tournament-password-status"></div>
+    <button type="button" id="profile-view-add-friend" class="btn profile-view-add-friend hidden">Add Friend</button>
+  </div>
+
+  <!-- ================= SWISS ROUNDS POPUP ================= -->
+  <div id="swiss-rounds-popup" class="popup-overlay hidden">
+    <div class="popup-card topn-card">
+      <h2 class="popup-title">Rounds per Group</h2>
+      <p class="popup-text topn-intro">How many Swiss rounds should each group play?</p>
+      <div class="topn-label">Rounds</div>
+      <div class="topn-grid swiss-rounds-options" style="--topn-cols:3">
+        <button type="button" class="btn topn-preset topn-size swiss-rounds-btn" data-rounds="3"><span class="topn-size-n">3</span><span class="topn-size-round">rounds</span></button>
+        <button type="button" class="btn topn-preset topn-size swiss-rounds-btn" data-rounds="4"><span class="topn-size-n">4</span><span class="topn-size-round">rounds</span></button>
+        <button type="button" class="btn topn-preset topn-size swiss-rounds-btn" data-rounds="5"><span class="topn-size-n">5</span><span class="topn-size-round">rounds</span></button>
+      </div>
+      <p class="topn-size-hint" id="swiss-rounds-hint"></p>
+      <div class="popup-actions">
+        <button type="button" id="swiss-rounds-confirm" class="btn">Confirm</button>
+        <button type="button" id="swiss-rounds-cancel" class="btn popup-cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SWISS GROUPS POPUP ================= -->
+  <div id="swiss-groups-popup" class="popup-overlay hidden">
+    <div class="popup-card topn-card">
+      <h2 class="popup-title">Number of Groups</h2>
+      <p class="popup-text topn-intro popup-subtitle">Split participants into how many Swiss groups? Top finishers from each group feed the Top-8 bracket.</p>
+      <div class="topn-label">Groups</div>
+      <div class="topn-grid swiss-groups-options" style="--topn-cols:3">
+        <button type="button" class="btn topn-preset topn-size swiss-groups-btn" data-groups="2"><span class="topn-size-n">2</span><span class="topn-size-round">groups</span></button>
+        <button type="button" class="btn topn-preset topn-size swiss-groups-btn" data-groups="4"><span class="topn-size-n">4</span><span class="topn-size-round">groups</span></button>
+        <button type="button" class="btn topn-preset topn-size swiss-groups-btn" data-groups="8"><span class="topn-size-n">8</span><span class="topn-size-round">groups</span></button>
+      </div>
+      <p class="topn-size-hint" id="swiss-groups-hint"></p>
+      <div class="popup-actions">
+        <button type="button" id="swiss-groups-confirm" class="btn">Confirm</button>
+        <button type="button" id="swiss-groups-cancel" class="btn popup-cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= TOURNAMENT RESULTS POPUP ================= -->
+  <div id="tournament-results-popup" class="popup-overlay hidden">
+    <div class="popup-card">
+      <h2 class="popup-title">Tournament Results</h2>
+      <div id="tournament-results-body"></div>
+      <button type="button" id="tournament-results-close" class="btn popup-cancel">Close</button>
+    </div>
+  </div>
+  </div>
+
+  <!-- ================= SCOREBOARD OVERLAY ================= -->
+  <div id="scoreboard-overlay" class="scoreboard-overlay hidden">
+    <!-- Pre-start gate: both sides tap Ready, then a 3-2-1-Go-Shoot
+         countdown plays, then the board itself fades in. Sits first so it
+         layers over the board without disturbing any of the reveal paths. -->
+    <div class="sb-prestart" id="sb-prestart">
+      <div class="sb-ready sb-ready-a">
+        <span class="sb-ready-name" id="sb-ready-name-a">A</span>
+        <button type="button" class="sb-ready-btn" data-ready-side="a">Ready</button>
+      </div>
+      <div class="sb-divider">
+        <button type="button" class="sb-swap" id="sb-swap" title="Swap sides" aria-label="Swap player sides">&#8646;</button>
+        <button type="button" class="sb-skip" id="sb-skip" title="Skip the countdown" aria-label="Skip the countdown and open the board">Skip</button>
+      </div>
+      <div class="sb-ready sb-ready-b">
+        <span class="sb-ready-name" id="sb-ready-name-b">B</span>
+        <button type="button" class="sb-ready-btn" data-ready-side="b">Ready</button>
+      </div>
+    </div>
+    <div class="sb-count" id="sb-count" aria-live="assertive"></div>
+    <button class="scoreboard-close hidden" id="scoreboard-close" title="Save &amp; Close">&#x2713;</button>
+    <button class="scoreboard-exit hidden" id="scoreboard-exit" title="Exit without saving" aria-label="Exit without saving">&#x2715;</button>
+    <div class="scoreboard-side scoreboard-left" id="scoreboard-left">
+      <div class="scoreboard-player-label">A</div>
+      <div class="scoreboard-score-row">
+        <div class="scoreboard-btns scoreboard-advanced">
+          <button type="button" class="sb-btn" data-side="a" data-delta="3" title="Extreme Finish (+3)">Extreme</button>
+          <button type="button" class="sb-btn" data-side="a" data-delta="2" title="Burst Finish (+2)">Burst</button>
+          <button type="button" class="sb-btn" data-side="a" data-delta="2" title="Over Finish (+2)">Over</button>
+          <button type="button" class="sb-btn" data-side="a" data-delta="1" title="Spin Finish (+1)">Spin</button>
+        </div>
+        <div class="scoreboard-score" id="score-a">0</div>
+      </div>
+    </div>
+    <div class="scoreboard-divider">
+      <div class="scoreboard-round-group">
+        <span class="scoreboard-round" id="scoreboard-round">1st Round</span>
+        <span class="scoreboard-bey" id="scoreboard-bey">1st Bey</span>
+      </div>
+      <span class="scoreboard-vs">VS</span>
+      <button type="button" class="scoreboard-reset scoreboard-swap" id="scoreboard-swap" title="Swap sides" aria-label="Swap player sides">&#8646;</button>
+      <button class="scoreboard-reset" id="scoreboard-reset" title="Reset Scoreboard">Reset</button>
+    </div>
+    <div class="scoreboard-side scoreboard-right" id="scoreboard-right">
+      <div class="scoreboard-player-label">B</div>
+      <div class="scoreboard-score-row">
+        <div class="scoreboard-score" id="score-b">0</div>
+        <div class="scoreboard-btns scoreboard-advanced">
+          <button type="button" class="sb-btn" data-side="b" data-delta="3" title="Extreme Finish (+3)">Extreme</button>
+          <button type="button" class="sb-btn" data-side="b" data-delta="2" title="Burst Finish (+2)">Burst</button>
+          <button type="button" class="sb-btn" data-side="b" data-delta="2" title="Over Finish (+2)">Over</button>
+          <button type="button" class="sb-btn" data-side="b" data-delta="1" title="Spin Finish (+1)">Spin</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+  <script src="firebase-config.js?v=c078736e"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="data.js?v=49c91563"></script>
+  <script src="js/core.js?v=52a9d04b"></script>
+  <script src="js/profile-cache.js?v=f342d422"></script>
+  <script src="js/auth.js?v=5666b6e9"></script>
+  <script src="js/design-gate.js?v=53a50936"></script>
+  <script src="js/achievements.js?v=7687b19f"></script>
+  <script src="js/scoreboard.js?v=8dc09ece"></script>
+  <script src="calculator/calculator.js?v=e3daadd0"></script>
+  <script src="deck/deck.js?v=b85ebb70"></script>
+  <script src="library/library.js?v=9282f405"></script>
+  <script src="js/organizer-core.js?v=1e7e05c5"></script>
+  <script src="tournament/tournament.js?v=e7120b07"></script>
+  <script src="history/history.js?v=ab309ef3"></script>
+  <script src="reel/reel.js?v=01742c97"></script>
+  <script type="module" src="battlepass/battlepass-tab.js?v=2d8a341c"></script>
+  <script src="dashboard/dashboard.js?v=490e0077"></script>
+  <script src="battleroyale/battleroyale.js?v=0d6a6ac1"></script>
+  <script src="friends/friends.js?v=3f84afb9"></script>
+  <script src="app.js?v=9aefb7fd"></script>
+</body>
+
+</html>

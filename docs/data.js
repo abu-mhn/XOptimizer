@@ -96,7 +96,8 @@ const DATA = {
     { atk: 18, def: 27, sta: 55, weight: 29.5, spindirection: "R", name: "Star Scream", codename: "STARSCREAM" },
     { atk: 60, def: 27, sta: 13, weight: 35.7, spindirection: "R", name: "Optimus Primal", codename: "OPTIMUSPRIMAL" },
     { atk: 75, def: 15, sta: 10, weight: 43.0, spindirection: "L", name: "Luster Dragoon", codename: "LUSTERDRAGOON" },
-    { atk: 38, def: 35, sta: 27, weight: 0, spindirection: "R", name: "Sieg Superion", codename: "SIEGSUPERION" }
+    { atk: 38, def: 35, sta: 27, weight: 40.0, spindirection: "R", name: "Sieg Superion", codename: "SIEGSUPERION" },
+    { atk: 36, def: 58, sta: 36, weight: 41.0, spindirection: "R", name: "Bison Valor", codename: "BISONVALOR", expandCx: true }
   ],
 
   lockChips: [
@@ -149,7 +150,7 @@ const DATA = {
     { atk: 15, def: 15, sta: 10, weight: 27.8, spindirection: "R", name: "Delta", codename: "DELTA", meta: false },
     { atk: 4, def: 10, sta: 16, weight: 28.0, spindirection: "R", name: "Whip", codename: "WHIP", meta: true },
     { atk: 4, def: 17, sta: 5, weight: 28.0, spindirection: "R", name: "Tread", codename: "TREAD" },
-    { atk: 15, def: 12, sta: 13, weight: 0, spindirection: "R", name: "Force", codename: "FORCE"}
+    { atk: 15, def: 12, sta: 13, weight: 27.5, spindirection: "R", name: "Force", codename: "FORCE"}
   ],
 
   overBlades: [
@@ -159,7 +160,7 @@ const DATA = {
     { atk: 8, def: 7, sta: 5, weight: 3.5, spindirection: "R", name: "Peak", codename: "P" },
     { atk: 4, def: 10, sta: 16, weight: 3.6, spindirection: "R", name: "Outer", codename: "O" },
     { atk: 4, def: 17, sta: 4, weight: 4.3, spindirection: "R", name: "Tough", codename: "T" },
-    { atk: 15, def: 12, sta: 13, weight: 0, spindirection: "R", name: "Weight", codename: "W" },
+    { atk: 15, def: 12, sta: 13, weight: 8.7, spindirection: "R", name: "Weight", codename: "W" },
   ],
 
   assistBlades: [
@@ -232,7 +233,7 @@ const DATA = {
     { atk: 18, def: 9, sta: 3, height: 50, weight: 5.7, name: "1-50", meta: true },
     { atk: 8, def: 9, sta: 13, height: 80, weight: 8.2, name: "8-80" },
     { atk: 10, def: 9, sta: 11, height: 50, weight: 6.3, name: "5-50" },
-    { atk: 10, def: 9, sta: 11, height: 65, weight: 0, name: "M-65" }
+    { atk: 10, def: 9, sta: 11, height: 65, weight: 10.6, name: "M-65" }
   ],
 
   bits: [
@@ -285,10 +286,10 @@ const DATA = {
     { atk: 30, def: 20, sta: 20, dash: 30, burstRes: 80, weight: 2.3, name: "Gear Unite", codename: "GU" },
     { atk: 15, def: 20, sta: 60, dash: 5, burstRes: 30, weight: 1.9, name: "Narrow", codename: "Nr", meta: true },
     { atk: 5, def: 55, sta: 40, dash: 10, burstRes: 20, weight: 3.1, name: "Disk Spike", codename: "DS" },
-    { atk: 45, def: 5, sta: 5, dash: 45, burstRes: 80, weight: 0, name: "Low Cyclone", codename: "LC" },
+    { atk: 45, def: 5, sta: 5, dash: 45, burstRes: 80, weight: 2.4, name: "Low Cyclone", codename: "LC" },
     { atk: 10, def: 15, sta: 45, dash: 30, burstRes: 30, weight: 2.0, name: "Gear Ball", codename: "GB" },
-    { atk: 30, def: 15, sta: 30, dash: 25, burstRes: 80, weight: 0, name: "Low Point", codename: "LP" },
-    { atk: 40, def: 22, sta: 18, dash: 20, burstRes: 80, weight: 0, name: "Metal Taper", codename: "MT" },
+    { atk: 30, def: 15, sta: 30, dash: 25, burstRes: 80, weight: 2.2, name: "Low Point", codename: "LP" },
+    { atk: 40, def: 22, sta: 18, dash: 20, burstRes: 80, weight: 3.3, name: "Metal Taper", codename: "MT" },
   ],
 
   ratchetBits: [

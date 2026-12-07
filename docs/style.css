@@ -2519,6 +2519,11 @@ body.forest-mode   .developer-tag-desc { color: #57606a; }
     color: #1a1400;
     border-color: #8a7a40;
 }
+.account-tag.account-tag-deepsea {
+    background: linear-gradient(135deg, #5fe3f0, #1a7fb0);
+    color: #021624;
+    border-color: #13506e;
+}
 
 /* Database panel — node tabs + refresh + scrollable monospace-ish table. */
 .developer-db-tabs {
@@ -6959,7 +6964,7 @@ body.light-mode .part-img {
     font-weight: 600;
     word-break: break-word;
 }
-.sb-swapmode-btn:hover { border-color: #58a6ff; background: #11161d; }
+.sb-swapmode-btn:not(.no-hover):hover { border-color: #58a6ff; background: #11161d; }
 .sb-swapmode-btn span { font-size: 0.76rem; color: #8b949e; }
 .sb-swapmode-cancel {
     padding: 8px 18px;
@@ -13370,10 +13375,14 @@ body.mono-mode .history-sub-tab.active img {
     background: rgba(127, 127, 127, 0.15);
 }
 
-.achievement-card-icon svg,
-.achievement-card-icon img {
+.achievement-card-icon svg {
     width: 28px;
     height: 28px;
+    object-fit: contain;
+}
+.achievement-card-icon img {
+    width: 40px;
+    height: 40px;
     object-fit: contain;
 }
 
@@ -13466,6 +13475,57 @@ body.mono-mode .history-sub-tab.active img {
     color: #c89800;
     border: 1px solid rgba(255, 209, 102, 0.6);
     white-space: nowrap;
+}
+
+/* Earned but not claimed yet: red, like the badge on the tab that led here. */
+.achievement-card.is-claimable {
+    border-color: rgba(248, 81, 73, 0.75);
+    background: rgba(248, 81, 73, 0.08);
+}
+.achievement-card.is-claimable .achievement-progress-bar { background: #f85149; }
+.achievement-claim-badge {
+    flex: 0 0 auto;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #da3633;
+    color: #fff;
+    white-space: nowrap;
+}
+.achievement-card .btn.achievement-action {
+    display: inline-flex;
+    flex: none;
+    width: auto;
+    margin-top: 10px;
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-weight: 700;
+}
+.achievement-card .btn.achievement-claim-btn {
+    background: #da3633;
+    border-color: #da3633;
+    color: #fff;
+    animation: achClaimPulse 1.6s ease-in-out infinite;
+}
+.achievement-card .btn.achievement-action.is-using { opacity: 0.6; cursor: default; }
+.achievement-action-status { margin: 6px 0 0; font-size: 0.8rem; opacity: 0.85; }
+.achievement-action-status:empty { display: none; }
+.achievement-card.just-claimed { animation: achClaimed 0.9s ease-out; }
+@keyframes achClaimPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(248, 81, 73, 0.55); }
+    50%      { box-shadow: 0 0 0 6px rgba(248, 81, 73, 0); }
+}
+@keyframes achClaimed {
+    0%   { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 209, 102, 0.7); }
+    40%  { transform: scale(1.02); box-shadow: 0 0 0 10px rgba(255, 209, 102, 0); }
+    100% { transform: scale(1); box-shadow: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .achievement-card .btn.achievement-claim-btn,
+    .achievement-card.just-claimed { animation: none; }
 }
 
 .tournament-ranking-points {
@@ -19898,7 +19958,7 @@ body.sorcerersupreme-mode .sb-rps-reel {
     border-color: #3a3c42;
     color: #eceef1;
 }
-body.sorcerersupreme-mode .sb-swapmode-btn:hover { border-color: #f5c400; background: #1c1d21; }
+body.sorcerersupreme-mode .sb-swapmode-btn:not(.no-hover):hover { border-color: #f5c400; background: #1c1d21; }
 body.sorcerersupreme-mode .sb-swapmode-cancel { border-color: #3a3c42; color: #b8bec7; }
 body.sorcerersupreme-mode .sb-swapmode-cancel:hover { border-color: #f5c400; color: #eceef1; }
 
@@ -20081,6 +20141,328 @@ body.sorcerersupreme-mode .library-sub-tab.active img,
 body.sorcerersupreme-mode .history-sub-tab.active img,
 body.sorcerersupreme-mode .reel-sub-tab.active img {
     filter: brightness(0) !important;
+}
+
+/* =============================================================
+   ACHIEVEMENT THEME — Deep Sea, unlocked by 100 tournament wins with
+   Shark Scale in the deck. Ocean blues from the sunlit surface down to
+   the abyss, with light rays from above, bubbles rising and a shark
+   silhouette cruising past in the background.
+   ============================================================= */
+body.deepsea-mode {
+    background: #03101c;
+    background-image:
+        linear-gradient(100deg, transparent 18%, rgba(120, 220, 255, 0.07) 22%, transparent 28%,
+                        transparent 46%, rgba(120, 220, 255, 0.05) 50%, transparent 55%,
+                        transparent 70%, rgba(120, 220, 255, 0.06) 74%, transparent 80%),
+        radial-gradient(ellipse 90% 45% at 50% -5%, rgba(46, 196, 214, 0.28) 0%, transparent 70%),
+        linear-gradient(180deg, #0a3550 0%, #062236 35%, #03101c 75%, #020a12 100%);
+    background-attachment: fixed;
+    color: #e3f4fa;
+}
+body.deepsea-mode .mode-tabs,
+body.deepsea-mode .sub-tabs,
+body.deepsea-mode .library-sub-tabs,
+body.deepsea-mode .history-sub-tabs,
+body.deepsea-mode .tournament-sub-tabs,
+body.deepsea-mode .br-sub-tabs,
+body.deepsea-mode .tab-more-menu {
+    background: rgba(5, 26, 41, 0.88);
+    border-bottom-color: #1d4a63;
+}
+body.deepsea-mode .tab,
+body.deepsea-mode .sub-tab {
+    color: #a9cfdc;
+}
+body.deepsea-mode .tab.active,
+body.deepsea-mode .sub-tab.active,
+body.deepsea-mode .tournament-sub-tab.active,
+body.deepsea-mode .br-sub-tab.active,
+body.deepsea-mode .library-sub-tab.active,
+body.deepsea-mode .history-sub-tab.active,
+body.deepsea-mode .reel-sub-tab.active {
+    background: linear-gradient(135deg, #5fe3f0, #1a9bc8);
+    border-color: #13658a;
+    color: #021624;
+}
+body.deepsea-mode fieldset,
+body.deepsea-mode .popup-card,
+body.deepsea-mode .side-profile-inner,
+body.deepsea-mode .side-profile-photo {
+    background: rgba(7, 30, 46, 0.92);
+    border-color: #1d4a63;
+}
+body.deepsea-mode .btn {
+    background: linear-gradient(135deg, #5fe3f0, #1a9bc8);
+    color: #021624;
+    border-color: #13658a;
+}
+/* Icons are forced white app-wide; on the aqua buttons and active tabs
+   they'd wash out, so draw them dark like the text (see Sorcerer Supreme). */
+body.deepsea-mode .btn img,
+body.deepsea-mode .sub-tab.active img,
+body.deepsea-mode .tournament-sub-tab.active img,
+body.deepsea-mode .br-sub-tab.active img,
+body.deepsea-mode .library-sub-tab.active img,
+body.deepsea-mode .history-sub-tab.active img,
+body.deepsea-mode .reel-sub-tab.active img {
+    filter: brightness(0) !important;
+}
+
+/* Scoreboard: shallow water on side A, deep water on side B. */
+/* The board is one stretch of water: sunlit at the top, dark at the
+   bottom, with the two halves only lightly tinted so the rays and bubbles
+   (below) run across all of it. */
+body.deepsea-mode .scoreboard-overlay {
+    background:
+        radial-gradient(ellipse 80% 40% at 50% -8%, rgba(95, 227, 240, 0.35) 0%, transparent 70%),
+        linear-gradient(180deg, #0b4466 0%, #072a42 38%, #04162a 72%, #020a14 100%);
+    overflow: hidden;
+}
+body.deepsea-mode .scoreboard-divider,
+body.deepsea-mode .sb-divider { background: rgba(2, 10, 20, 0.55); }
+body.deepsea-mode .scoreboard-left,
+body.deepsea-mode .sb-ready-a { background: rgba(95, 227, 240, 0.06); }
+body.deepsea-mode .scoreboard-right,
+body.deepsea-mode .sb-ready-b { background: rgba(26, 110, 170, 0.12); }
+body.deepsea-mode .scoreboard-side,
+body.deepsea-mode .scoreboard-divider { position: relative; z-index: 1; }
+body.deepsea-mode .scoreboard-score {
+    text-shadow: 0 0 28px rgba(95, 227, 240, 0.45), 0 4px 18px rgba(0, 0, 0, 0.5);
+}
+/* Light rays swaying down from the surface, and bubbles rising. Both sit
+   under the board's contents and never take a tap. */
+body.deepsea-mode .scoreboard-overlay::before,
+body.deepsea-mode .scoreboard-overlay::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    z-index: 0;
+}
+body.deepsea-mode .scoreboard-overlay::before {
+    top: -10%;
+    left: -20%;
+    right: -20%;
+    bottom: 0;
+    background:
+        linear-gradient(105deg, transparent 10%, rgba(140, 225, 255, 0.10) 14%, transparent 20%,
+                        transparent 32%, rgba(140, 225, 255, 0.07) 36%, transparent 41%,
+                        transparent 55%, rgba(140, 225, 255, 0.09) 59%, transparent 65%,
+                        transparent 78%, rgba(140, 225, 255, 0.06) 82%, transparent 88%);
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.5) 50%, transparent 85%);
+            mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.5) 50%, transparent 85%);
+    animation: sbDeepRays 9s ease-in-out infinite alternate;
+}
+body.deepsea-mode .scoreboard-overlay::after {
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 200vh;
+    background:
+        radial-gradient(circle at 15% 40%, transparent 0 4px, rgba(170, 235, 255, 0.4) 4.5px 5.8px, transparent 6.3px) 0 0 / 230px 25vh,
+        radial-gradient(circle at 62% 75%, transparent 0 2.5px, rgba(170, 235, 255, 0.35) 3px 4px, transparent 4.5px) 37px 0 / 310px 33.3333vh,
+        radial-gradient(circle at 40% 20%, rgba(210, 248, 255, 0.4) 0 1.6px, transparent 2.4px) 81px 0 / 170px 20vh,
+        radial-gradient(circle at 88% 55%, transparent 0 6px, rgba(170, 235, 255, 0.28) 6.5px 7.8px, transparent 8.3px) 129px 0 / 410px 50vh;
+    animation: sbDeepBubbles 16s linear infinite;
+}
+@keyframes sbDeepRays {
+    from { transform: translateX(-4%) skewX(-3deg); opacity: 0.7; }
+    to   { transform: translateX(4%) skewX(3deg); opacity: 1; }
+}
+@keyframes sbDeepBubbles {
+    from { transform: translateY(0); }
+    to   { transform: translateY(-100vh); }
+}
+@media (prefers-reduced-motion: reduce) {
+    body.deepsea-mode .scoreboard-overlay::before,
+    body.deepsea-mode .scoreboard-overlay::after { animation: none; }
+}
+body.deepsea-mode .sb-ready-a.is-ready,
+body.deepsea-mode .sb-ready-b.is-ready { background: rgba(95, 227, 240, 0.26); }
+body.deepsea-mode .scoreboard-score { color: #fff; }
+body.deepsea-mode .scoreboard-player-label,
+body.deepsea-mode .sb-ready-name { color: #a9cfdc; }
+body.deepsea-mode .scoreboard-round { color: #5fe3f0; }
+body.deepsea-mode .scoreboard-bey,
+body.deepsea-mode .scoreboard-vs { color: #7fa6b5; }
+body.deepsea-mode .scoreboard-bey { background: #071e2e; }
+body.deepsea-mode .sb-btn,
+body.deepsea-mode .scoreboard-reset,
+body.deepsea-mode .sb-swap,
+body.deepsea-mode .sb-skip,
+body.deepsea-mode .sb-ready-btn:not(.is-ready),
+body.deepsea-mode .sb-swapmode-card {
+    background: #071e2e;
+    border-color: #1d4a63;
+    color: #e3f4fa;
+}
+body.deepsea-mode .sb-btn:active,
+body.deepsea-mode .sb-btn:hover,
+body.deepsea-mode .scoreboard-reset:hover,
+body.deepsea-mode .sb-swap:hover,
+body.deepsea-mode .sb-skip:hover,
+body.deepsea-mode .sb-ready-btn:hover:not(.is-ready) {
+    background: rgba(95, 227, 240, 0.16);
+    border-color: #5fe3f0;
+}
+body.deepsea-mode .sb-ready-btn.is-ready {
+    background: linear-gradient(135deg, #5fe3f0, #1a9bc8);
+    border-color: #13658a;
+    color: #021624;
+}
+body.deepsea-mode .sb-swapmode-title { color: #e3f4fa; }
+body.deepsea-mode .sb-swapmode-btn,
+body.deepsea-mode .sb-rps-reel {
+    background: #03101c;
+    border-color: #1d4a63;
+    color: #e3f4fa;
+}
+body.deepsea-mode .sb-swapmode-btn:not(.no-hover):hover { border-color: #5fe3f0; background: #071e2e; }
+body.deepsea-mode .sb-swapmode-cancel { border-color: #1d4a63; color: #a9cfdc; }
+body.deepsea-mode .sb-swapmode-cancel:hover { border-color: #5fe3f0; color: #e3f4fa; }
+
+/* Shark bite — on Deep Sea, scoring sends a shark across that side's
+   score row to eat the old number (built by scoreboard.js). The lane clips
+   the shark to its own half of the board; the right lane is mirrored so
+   both sharks swim toward the middle. Never takes a tap. */
+.sb-shark-lane { display: none; }
+body.deepsea-mode .sb-shark-lane {
+    display: block;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    /* 1.6x the score's font size (clamp(4rem, 15vw, 8rem)), so the open
+       gape — 45% of the drawing's height — is as tall as the digit. Moved up
+       a little because the gape sits below the drawing's middle. */
+    height: clamp(6.4rem, 24vw, 12.8rem);
+    transform: translateY(-51%);
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 3;
+}
+body.deepsea-mode .sb-shark-lane[data-shark-side="b"] { transform: translateY(-51%) scaleX(-1); }
+.sb-shark {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    aspect-ratio: 300 / 140;
+    transform: translateX(-100%);
+    filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.5));
+}
+/* A trail of bubbles streaming off the tail while it swims. */
+.sb-shark::before {
+    content: "";
+    position: absolute;
+    top: 15%;
+    bottom: 15%;
+    right: 100%;
+    width: 45%;
+    background:
+        radial-gradient(circle at 85% 45%, transparent 0 5px, rgba(190, 240, 255, 0.7) 5.5px 7px, transparent 7.5px),
+        radial-gradient(circle at 60% 30%, transparent 0 3.5px, rgba(190, 240, 255, 0.6) 4px 5px, transparent 5.5px),
+        radial-gradient(circle at 40% 62%, transparent 0 4px, rgba(190, 240, 255, 0.5) 4.5px 5.6px, transparent 6px),
+        radial-gradient(circle at 18% 38%, rgba(210, 248, 255, 0.55) 0 2px, transparent 3px),
+        radial-gradient(circle at 70% 70%, rgba(210, 248, 255, 0.5) 0 1.6px, transparent 2.6px);
+    opacity: 0;
+}
+.sb-shark.is-swimming::before { animation: sbSharkTrail 1.15s ease-out forwards; }
+@keyframes sbSharkTrail {
+    0%   { opacity: 0; transform: translateY(0); }
+    25%  { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-30%); }
+}
+.sb-shark svg { display: block; width: 100%; height: 100%; }
+/* Jaws open on the way in; at the bite the open mouth is swapped for a
+   closed snout (lip line, tooth tips peeking), so there's no gap under the
+   chin. The swap is instant — the chomp squash sells the snap. */
+.sb-shark .sb-shark-closed { opacity: 0; }
+.sb-shark.is-biting .sb-shark-mouth,
+.sb-shark.is-biting .sb-shark-jaw { opacity: 0; }
+.sb-shark.is-biting .sb-shark-closed { opacity: 1; }
+/* The jaws (the right end of the drawing) reach the middle of the row at
+   ~40%, hold for the bite, then the shark carries on out of the lane. */
+.sb-shark.is-swimming { animation: sbSharkSwim 1.15s cubic-bezier(0.3, 0.1, 0.4, 1) forwards; }
+.sb-shark.is-biting svg { animation: sbSharkChomp 0.22s ease-out; }
+@keyframes sbSharkSwim {
+    0%   { left: 0;    transform: translateX(-100%); }
+    40%  { left: 50%;  transform: translateX(-88%); }
+    52%  { left: 52%;  transform: translateX(-88%); }
+    100% { left: 100%; transform: translateX(0); }
+}
+@keyframes sbSharkChomp {
+    0%   { transform: none; }
+    45%  { transform: scale(1.08, 0.9); }
+    100% { transform: none; }
+}
+/* The old number gets pulled into the jaws; the new one bobs up. */
+body.deepsea-mode .scoreboard-score.sb-eaten { animation: sbScoreEaten 0.2s ease-in forwards; }
+body.deepsea-mode .scoreboard-score.sb-surfaced { animation: sbScoreSurface 0.38s cubic-bezier(0.2, 1.4, 0.5, 1); }
+@keyframes sbScoreEaten {
+    to { transform: scale(0.15); opacity: 0; }
+}
+@keyframes sbScoreSurface {
+    0%   { transform: translateY(30%) scale(0.4); opacity: 0; }
+    100% { transform: none; opacity: 1; }
+}
+
+/* Animated background, the same way as Sorcerer Supreme: two fixed layers
+   at z-index -1 (above the page background, below everything else),
+   moved with transform only so they stay on the compositor.
+   ::before — bubbles rising. Two viewports tall, sliding up by one; the
+              tile heights (20vh, 25vh) divide 100vh, so the loop is seamless.
+   ::after  — a shark silhouette cruising across, bobbing slightly. */
+body.deepsea-mode::before,
+body.deepsea-mode::after {
+    content: "";
+    position: fixed;
+    z-index: -1;
+    pointer-events: none;
+}
+body.deepsea-mode::before {
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 200vh;
+    background:
+        radial-gradient(circle at 18% 40%, transparent 0 3px, rgba(170, 235, 255, 0.4) 3.5px 4.5px, transparent 5px) 0 0 / 210px 20vh,
+        radial-gradient(circle at 64% 80%, transparent 0 2px, rgba(170, 235, 255, 0.35) 2.5px 3.3px, transparent 3.8px) 0 0 / 210px 20vh,
+        radial-gradient(circle at 40% 20%, rgba(200, 245, 255, 0.45) 0 1.4px, transparent 2.2px) 0 0 / 290px 25vh,
+        radial-gradient(circle at 86% 62%, transparent 0 5px, rgba(170, 235, 255, 0.25) 5.5px 6.5px, transparent 7px) 0 0 / 290px 25vh;
+    animation:
+        deepsea-bubbles 45s linear infinite,
+        deepsea-shimmer 4s ease-in-out infinite alternate;
+}
+body.deepsea-mode::after {
+    top: 64vh;
+    left: 0;
+    width: min(48vw, 340px);
+    aspect-ratio: 300 / 120;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 120'%3E%3Cdefs%3E%3ClinearGradient id='g' gradientUnits='userSpaceOnUse' x1='0' y1='10' x2='0' y2='100'%3E%3Cstop offset='0' stop-color='%239fdcee'/%3E%3Cstop offset='.55' stop-color='%235fa9c2'/%3E%3Cstop offset='1' stop-color='%232f6f88'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='url(%23g)' opacity='.32'%3E%3Cpath d='M62 58 C48 46 34 30 18 12 C30 16 46 28 58 40 C62 46 66 52 70 58 Z'/%3E%3Cpath d='M62 64 C50 74 40 86 28 100 C40 96 54 86 64 76 C68 72 70 68 72 64 Z'/%3E%3Cpath d='M296 63 C288 52 262 43 218 41 C170 39 124 46 90 54 C76 57 64 59 56 61 C64 63 76 65 92 68 C128 76 172 81 218 80 C262 79 288 72 296 63 Z'/%3E%3Cpath d='M196 42 C186 28 172 14 154 6 C158 20 156 34 146 45 Z'/%3E%3Cpath d='M104 52 C100 46 96 42 90 39 C92 44 92 49 90 54 Z'/%3E%3Cpath d='M104 71 C100 76 96 80 90 83 C92 78 92 74 90 69 Z'/%3E%3Cpath d='M140 77 C134 84 126 90 116 93 C122 88 126 82 128 76 Z'/%3E%3Cpath d='M214 76 C204 88 190 100 170 110 C188 108 206 98 226 79 Z'/%3E%3C/g%3E%3Cpath d='M292 66 C262 75 222 79 178 79 C140 79 112 74 94 69 C126 73 170 75 214 74 C250 73 276 70 292 66 Z' fill='%23d6f3fb' fill-opacity='.12'/%3E%3Cg fill='none' stroke='%2303141f' stroke-opacity='.4' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M236 52 C233 58 233 64 235 70'/%3E%3Cpath d='M243 51 C240 57 240 63 242 69'/%3E%3Cpath d='M250 51 C247 57 247 62 249 68'/%3E%3Cpath d='M274 68 C280 70 287 69 293 65'/%3E%3C/g%3E%3Ccircle cx='271' cy='56' r='2.6' fill='%2303141f' fill-opacity='.6'/%3E%3Ccircle cx='271.8' cy='55.2' r='.8' fill='%23d6f3fb' fill-opacity='.5'/%3E%3C/svg%3E") center / contain no-repeat;
+    animation: deepsea-shark 42s linear infinite;
+}
+@keyframes deepsea-bubbles {
+    from { transform: translateY(0); }
+    to   { transform: translateY(-100vh); }
+}
+@keyframes deepsea-shimmer {
+    from { opacity: 0.6; }
+    to   { opacity: 1; }
+}
+/* Enters off the left edge, crosses, and leaves off the right; then a
+   long pause off screen before the next pass. */
+@keyframes deepsea-shark {
+    0%   { transform: translate(-110%, 0); }
+    20%  { transform: translate(18vw, -10px); }
+    40%  { transform: translate(44vw, 6px); }
+    60%  { transform: translate(72vw, -8px); }
+    75%  { transform: translate(calc(100vw + 10%), 0); }
+    100% { transform: translate(calc(100vw + 10%), 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+    body.deepsea-mode::before { animation: none; }
+    body.deepsea-mode::after { animation: none; transform: translate(10vw, 0); }
 }
 
 /* =======================

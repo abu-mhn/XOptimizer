@@ -16,8 +16,11 @@
 //   node tools/stamp-assets.js           rewrite every token to match content
 //   node tools/stamp-assets.js --check   exit 1 if any token is stale
 //
-// Paths resolve from docs/ because every sub-page carries <base href="../">,
-// so "js/core.js" means docs/js/core.js on a page at docs/tournament/.
+// Paths resolve the way the browser does: from the page's own folder, or
+// from its <base href> when it has one. Every sub-page carries
+// <base href="../">, so "js/core.js" on docs/tournament/ means
+// docs/js/core.js, and on docs/beta/tournament/ it means docs/beta/js/core.js
+// (the new design lives in docs/beta/ with its own copy of every asset).
 
 const fs = require("fs");
 const path = require("path");
@@ -52,12 +55,14 @@ const changedFiles = [];
 for (const page of htmlFiles(DOCS)) {
   const before = fs.readFileSync(page, "utf8");
   let pageStale = 0;
+  const baseTag = before.match(/<base href="([^"]*)"/);
+  const baseDir = path.resolve(path.dirname(page), baseTag ? baseTag[1] : ".");
 
   const after = before.replace(REF, (whole, pre, assetPath, token, post) => {
     // Leave anything absolute or protocol-relative alone — not ours to stamp.
     if (/^(?:[a-z]+:)?\/\//i.test(assetPath)) return whole;
     refs++;
-    const abs = path.join(DOCS, assetPath.replace(/^\.\//, ""));
+    const abs = path.join(baseDir, assetPath.replace(/^\.\//, ""));
     if (!hashes.has(abs)) {
       if (!fs.existsSync(abs)) { missing.add(assetPath); hashes.set(abs, null); }
       else hashes.set(abs, hashOf(abs));

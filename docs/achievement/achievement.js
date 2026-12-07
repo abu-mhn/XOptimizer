@@ -17,7 +17,7 @@
   // adopts the current theme's text color (no fixed black / white that
   // disappears on a matching background).
   const ICONS = {
-    sorcererSupreme: '<span class="achievement-icon-mask" style="--ach-icon: url(\'assets/icons/wizard.png\')"></span>'
+    // (Achievements with a blade picture set `icon` in js/achievements.js.)
   };
 
   const defs = (window.ACHIEVEMENTS || []);
@@ -28,40 +28,108 @@
     return n;
   }
 
-  // Render a single achievement card — icon, title, description, progress
-  // bar with count, and an "Unlocked" badge naming the theme once the
-  // counter reaches its target.
+  // Theme classes the page may be wearing, so "Use theme" can swap cleanly on
+  // pages that don't load the Settings dropdown (calculator.js).
+  const THEME_CLASSES = ["dark", "light", "space", "tropical", "stormy", "mono", "love", "forest",
+    "revox", "gold", "silver", "bronze", "sorcerersupreme", "deepsea"].map(t => t + "-mode");
+  const THEME_META = { sorcerersupreme: "#111214", deepsea: "#04121f" };
+  function currentTheme() {
+    try { return localStorage.getItem("theme") || "dark"; } catch (e) { return "dark"; }
+  }
+  function useTheme(val) {
+    if (window.themeSetting && typeof window.themeSetting.set === "function") {
+      window.themeSetting.set(val);
+    } else {
+      try { localStorage.setItem("theme", val); } catch (e) {}
+      document.body.classList.remove(...THEME_CLASSES);
+      document.body.classList.add(val + "-mode");
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta && THEME_META[val]) meta.content = THEME_META[val];
+    }
+    renderAll(lastSnap);
+  }
+
+  function hasTag(tag) {
+    const p = (window.getUserProfile && window.getUserProfile()) || null;
+    return !!(p && Array.isArray(p.tags) && p.tags.indexOf(tag) >= 0);
+  }
+
+  // One card per achievement, in one of three states:
+  //   in progress — progress bar and count;
+  //   ready to claim — the target was reached (awarded) but the tag isn't
+  //     held yet: red badge and a Claim button;
+  //   unlocked — the tag is held: "Unlocked · X theme" and Use theme.
   function renderCard(def, snap) {
     const data = (snap && typeof snap === "object" && snap[def.id]) || {};
     const count = Math.max(0, Number(data.count) || 0);
     const target = def.target;
     const pct = clampPct(Math.round((count / target) * 100));
-    const unlocked = !!data.awarded || count >= target;
-    const icon = ICONS[def.id] || "";
-    const unlockedHtml = unlocked
-      ? `<span class="achievement-unlocked-badge" title="Theme: ${def.themeLabel}">Unlocked &middot; ${def.themeLabel} theme</span>`
-      : "";
+    const claimed = hasTag(def.tag);
+    const claimable = !claimed && data.awarded === true;
+    const icon = ICONS[def.id] || (def.icon ? `<img src="${def.icon}" alt="">` : "");
+    let badge = "", action = "";
+    if (claimed) {
+      badge = `<span class="achievement-unlocked-badge" title="Theme: ${def.themeLabel}">Unlocked &middot; ${def.themeLabel} theme</span>`;
+      action = def.theme && currentTheme() === def.theme
+        ? `<button type="button" class="btn btn-sm achievement-action is-using" disabled>Using ${def.themeLabel} theme</button>`
+        : (def.theme ? `<button type="button" class="btn btn-sm achievement-action" data-use-theme="${def.theme}">Use ${def.themeLabel} theme</button>` : "");
+    } else if (claimable) {
+      badge = `<span class="achievement-claim-badge">Ready to claim</span>`;
+      action = `<button type="button" class="btn btn-sm achievement-action achievement-claim-btn" data-claim="${def.id}">Claim ${def.themeLabel} theme</button>`;
+    }
+    const shown = claimed || claimable ? target : Math.min(count, target);
     return `
-      <div class="achievement-card${unlocked ? " is-unlocked" : ""}">
+      <div class="achievement-card${claimed ? " is-unlocked" : ""}${claimable ? " is-claimable" : ""}" data-ach="${def.id}">
         <div class="achievement-card-icon" aria-hidden="true">${icon}</div>
         <div class="achievement-card-body">
           <div class="achievement-card-head">
             <h3 class="achievement-card-title">${def.title}</h3>
-            ${unlockedHtml}
+            ${badge}
           </div>
           <p class="achievement-card-desc">${def.shortDescription}</p>
-          <div class="achievement-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${target}" aria-valuenow="${Math.min(count, target)}">
-            <div class="achievement-progress-bar" style="width: ${pct}%"></div>
+          <div class="achievement-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${target}" aria-valuenow="${shown}">
+            <div class="achievement-progress-bar" style="width: ${claimed || claimable ? 100 : pct}%"></div>
           </div>
-          <div class="achievement-progress-count">${Math.min(count, target)} / ${target}</div>
+          <div class="achievement-progress-count">${shown} / ${target}</div>
+          ${action}
+          <p class="achievement-action-status" role="status"></p>
         </div>
       </div>
     `;
   }
 
+  let lastSnap = null;
   function renderAll(snap) {
+    lastSnap = snap;
     listEl.innerHTML = defs.map(d => renderCard(d, snap)).join("");
   }
+
+  listEl.addEventListener("click", e => {
+    const use = e.target.closest("[data-use-theme]");
+    if (use) { useTheme(use.dataset.useTheme); return; }
+    const claim = e.target.closest("[data-claim]");
+    if (!claim || claim.disabled) return;
+    const card = claim.closest(".achievement-card");
+    const status = card && card.querySelector(".achievement-action-status");
+    if (typeof window.claimAchievement !== "function") return;
+    claim.disabled = true;
+    claim.textContent = "Claiming…";
+    window.claimAchievement(claim.dataset.claim).then(() => {
+      renderAll(lastSnap);
+      const fresh = listEl.querySelector(`.achievement-card[data-ach="${claim.dataset.claim}"]`);
+      if (fresh) {
+        fresh.classList.add("just-claimed");
+        const st = fresh.querySelector(".achievement-action-status");
+        if (st) st.textContent = "Claimed! The theme is now in Settings → Theme.";
+      }
+    }).catch(err => {
+      claim.disabled = false;
+      claim.textContent = "Try again";
+      if (status) status.textContent = (err && err.message) || "Couldn't claim it. Try again.";
+    });
+  });
+  // The tag (and so the claim state) can change from auth.js.
+  window.addEventListener("achievementclaimchange", () => { if (lastSnap) renderAll(lastSnap); });
 
   // Empty render — used while signed out OR while waiting for the read.
   // The hint paragraph swaps in / out alongside.

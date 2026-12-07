@@ -623,7 +623,7 @@ let scoreboardSaveCallback = null;
       // one first. The gate would fade the board out mid-blast, so it waits
       // for the duel to finish. Parked in prestartTimers, so a Reset or any
       // other re-arm in the meantime cancels it instead of arming twice.
-      const duelMs = after > before ? playWizardDuel(side) : 0;
+      const duelMs = after > before ? (playWizardDuel(side) || playSharkBite(side, before)) : 0;
       if (duelMs && prestartEnabled && !prestartSkipped) {
         clearPrestartTimers();
         prestartTimers.push(setTimeout(armPrestart, duelMs));
@@ -735,6 +735,107 @@ let scoreboardSaveCallback = null;
     return DUEL_CAST_MS + DUEL_FLY_MS + DUEL_FALL_MS;
   }
 
+  // ===== Shark bite (Deep Sea theme) =====
+  //
+  // When a side scores, a shark swims across that side's score row with its
+  // jaws open, bites the old number (it shrinks into the mouth), and the new
+  // number pops up in the water behind it. The left shark swims left to
+  // right, the right one is mirrored, so each heads toward the middle.
+  //
+  // Only the DISPLAY waits: the score itself (and the live push) changed
+  // with the tap. The number shown after the bite is read from the live
+  // score at that moment, so an undo or Reset mid-bite can't leave a stale
+  // digit behind.
+  const SHARK_BITE_MS = 1150;
+  const SHARK_EAT_AT = 470;     // jaws reach the number
+  const SHARK_SHOW_AT = 760;    // new number surfaces behind the tail
+  const SHARK_SVG =
+    '<svg viewBox="0 0 300 140" aria-hidden="true">' +
+    '<defs>' +
+    '<linearGradient id="sbSharkG" gradientUnits="userSpaceOnUse" x1="0" y1="5" x2="0" y2="120">' +
+    '<stop offset="0" stop-color="#a6e2f2"/>' +
+    '<stop offset=".5" stop-color="#5aa6bf"/>' +
+    '<stop offset="1" stop-color="#2b6880"/>' +
+    '</linearGradient>' +
+    '</defs>' +
+    '<g class="sb-shark-mouth">' +
+    '<path d="M299 47 L232 70 L294 110 C301 90 303 64 299 47 Z" fill="#14060c"/>' +
+    '<path d="M298 50 L240 70 L290 104 C296 88 300 66 298 50 Z" fill="#5a1626" fill-opacity=".55"/>' +
+    '<path d="M297.0 49.0L295.5 58.9L288.6 51.7ZM288.6 51.7L287.1 61.6L280.1 54.4ZM280.1 54.4L278.7 64.4L271.7 57.1ZM271.7 57.1L270.3 67.1L263.3 59.9ZM263.3 59.9L261.8 69.8L254.9 62.6ZM254.9 62.6L253.4 72.5L246.4 65.3ZM246.4 65.3L245.0 75.2L238.0 68.0Z" fill="#f4fbfd"/>' +
+    '</g>' +
+    '<g fill="url(#sbSharkG)">' +
+    '<path d="M60 62 C46 48 32 30 14 10 C28 15 44 28 58 42 C63 49 67 55 72 62 Z"/>' +
+    '<path d="M60 66 C48 78 38 92 24 110 C38 104 52 92 62 80 C67 75 70 70 72 66 Z"/>' +
+    '<path d="M54 64 C66 60 82 56 100 52 C140 42 190 36 236 38 C266 39 288 42 299 47 C286 54 262 62 232 70 C226 80 222 88 214 94 C180 98 136 94 100 80 C82 74 66 68 54 64 Z"/>' +
+    '<path d="M200 40 C190 24 176 10 158 2 C162 16 160 30 150 44 Z"/>' +
+    '<path d="M106 51 C102 45 98 41 92 38 C94 43 94 48 92 53 Z"/>' +
+    '<path d="M106 80 C102 85 98 89 92 92 C94 87 94 83 92 78 Z"/>' +
+    '<path d="M144 92 C138 99 130 105 120 108 C126 103 130 97 132 90 Z"/>' +
+    '<path d="M204 92 C194 104 180 116 160 126 C178 124 196 114 216 95 Z"/>' +
+    '</g>' +
+    '<path d="M208 94 C180 98 140 95 102 81 C140 89 180 91 208 90 Z" fill="#e2f7fc" fill-opacity=".35"/>' +
+    '<g class="sb-shark-jaw">' +
+    '<path d="M230 70 L294 110 C282 118 254 117 228 107 C220 102 214 97 214 94 C220 86 226 78 230 70 Z" fill="url(#sbSharkG)"/>' +
+    '<path d="M290 112 C270 117 246 113 226 104 C248 110 270 112 290 108 Z" fill="#e2f7fc" fill-opacity=".4"/>' +
+    '<path d="M236.0 74.0L235.2 84.0L243.7 78.7ZM243.7 78.7L242.9 88.8L251.4 83.4ZM251.4 83.4L250.6 93.5L259.1 88.1ZM259.1 88.1L258.3 98.2L266.9 92.9ZM266.9 92.9L266.0 102.9L274.6 97.6ZM274.6 97.6L273.7 107.6L282.3 102.3ZM282.3 102.3L281.4 112.3L290.0 107.0Z" fill="#f4fbfd"/>' +
+    '</g>' +
+    '<g class="sb-shark-closed">' +
+    '<path d="M299 47 C297 60 291 71 281 79 C263 92 240 99 212 97 C218 87 225 78 232 70 Z" fill="url(#sbSharkG)"/>' +
+    '<path d="M286 82 C268 94 242 99 214 97 C238 96 262 91 280 80 Z" fill="#e2f7fc" fill-opacity=".4"/>' +
+    '<path d="M292.0 55.0L289.4 60.6L284.0 57.7ZM284.0 57.7L281.4 63.3L276.0 60.3ZM276.0 60.3L273.4 65.9L268.0 63.0ZM268.0 63.0L265.4 68.6L260.0 65.7ZM260.0 65.7L257.4 71.3L252.0 68.3ZM252.0 68.3L249.4 73.9L244.0 71.0Z" fill="#f4fbfd"/>' +
+    '<path d="M298 51 C284 60 262 68 236 73" fill="none" stroke="#03141f" stroke-width="2.4" stroke-linecap="round"/>' +
+    '</g>' +
+    '<g fill="none" stroke="#03141f" stroke-opacity=".45" stroke-width="2" stroke-linecap="round">' +
+    '<path d="M206 50 C202 58 202 66 204 74"/>' +
+    '<path d="M214 48 C210 56 210 64 212 72"/>' +
+    '<path d="M222 47 C218 55 218 62 220 69"/>' +
+    '</g>' +
+    '<circle cx="258" cy="46" r="3.6" fill="#03141f"/>' +
+    '<circle cx="259.2" cy="44.8" r="1.2" fill="#fff" fill-opacity=".85"/>' +
+    '</svg>';
+  const sharkTimers = { a: [], b: [] };
+
+  function playSharkBite(side, before) {
+    if (!document.body.classList.contains("deepsea-mode")) return 0;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return 0;
+    const scoreEl = side === "a" ? scoreAEl : scoreBEl;
+    const row = scoreEl && scoreEl.closest(".scoreboard-score-row");
+    if (!row) return 0;
+    let lane = row.querySelector(".sb-shark-lane");
+    if (!lane) {
+      lane = document.createElement("div");
+      lane.className = "sb-shark-lane";
+      lane.dataset.sharkSide = side;
+      lane.setAttribute("aria-hidden", "true");
+      lane.innerHTML = '<div class="sb-shark">' + SHARK_SVG + '</div>';
+      row.appendChild(lane);
+    }
+    const shark = lane.firstElementChild;
+    const live = () => String(side === "a" ? scoreA : scoreB);
+    // A second point mid-bite starts over from what is on screen now.
+    sharkTimers[side].forEach(t => clearTimeout(t));
+    sharkTimers[side] = [];
+    scoreEl.classList.remove("sb-eaten", "sb-surfaced");
+    shark.classList.remove("is-biting", "is-swimming");
+    scoreEl.textContent = String(before);
+    restartClass(shark, "is-swimming");
+    sharkTimers[side].push(setTimeout(() => {
+      shark.classList.add("is-biting");
+      restartClass(scoreEl, "sb-eaten");
+    }, SHARK_EAT_AT));
+    sharkTimers[side].push(setTimeout(() => {
+      scoreEl.textContent = live();
+      scoreEl.classList.remove("sb-eaten");
+      restartClass(scoreEl, "sb-surfaced");
+    }, SHARK_SHOW_AT));
+    sharkTimers[side].push(setTimeout(() => {
+      shark.classList.remove("is-swimming", "is-biting");
+      scoreEl.classList.remove("sb-surfaced");
+      scoreEl.textContent = live();
+    }, SHARK_BITE_MS));
+    return SHARK_BITE_MS;
+  }
+
   // Back to 0-0, 1st Round, 1st Bey, with nothing left to undo. Scores only —
   // `resetMatch` below pairs it with the gate.
   //
@@ -839,6 +940,12 @@ let scoreboardSaveCallback = null;
   // Fetched once per session. Resolves true when all three are in cache,
   // false if any failed — in which case the reels show the word instead of
   // a square that would never be cut out.
+  // Where the last tap / pointer was, so a freshly drawn Rock-Paper-Scissors
+  // button sitting under it can be kept from showing a hover highlight.
+  let rpsLastPoint = null;
+  const noteRpsPoint = e => { rpsLastPoint = { x: e.clientX, y: e.clientY }; };
+  document.addEventListener("pointerdown", noteRpsPoint, true);
+  document.addEventListener("pointermove", noteRpsPoint, true);
   let rpsIconsReady = null;
   function preloadRpsIcons() {
     if (rpsIconsReady) return rpsIconsReady;
@@ -937,6 +1044,14 @@ let scoreboardSaveCallback = null;
         setRpsThrow(ico, t);
         // Without the icons the word under the button already names it.
         preloadRpsIcons().then(ok => { if (ok) ico.classList.add("is-ready"); });
+        // The new buttons are drawn exactly where the last ones were, so the
+        // one under the finger (or a resting mouse) would light up with its
+        // hover style and show the next player what was just picked. That
+        // button stays plain until the pointer has left it.
+        if (rpsLastPoint && document.elementFromPoint(rpsLastPoint.x, rpsLastPoint.y)?.closest("[data-throw-pick]") === btn) {
+          btn.classList.add("no-hover");
+          btn.addEventListener("pointerleave", () => btn.classList.remove("no-hover"), { once: true });
+        }
         btn.onclick = () => {
           if (!mine) pickStep(challenger, t, draws);
           else reveal(challenger, mine, t, draws);

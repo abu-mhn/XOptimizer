@@ -8980,6 +8980,7 @@ function getPiePaletteForTheme() {
   if (cls.contains("revox-mode"))    return { type: "hue", hueStart: 350, hueRange: 60,  sat: 70, light: 55 };
   // Achievement theme — a yellow-to-amber band matching its accent.
   if (cls.contains("sorcerersupreme-mode")) return { type: "hue", hueStart: 25,  hueRange: 35,  sat: 85, light: 55 };
+  if (cls.contains("deepsea-mode"))  return { type: "hue", hueStart: 175, hueRange: 50,  sat: 70, light: 55 };
   // Default (Dark) theme — a blue-centered band matching the dark theme's accent
   // (cyan → blue → violet), still wide enough to tell slices apart.
   return                                    { type: "hue", hueStart: 190, hueRange: 140, sat: 62, light: 58 };
@@ -9002,6 +9003,7 @@ function getPieStrokeForTheme() {
   if (cls.contains("revox-mode"))    return "#2a1010";
   // Achievement theme — matches its deep card-bg tone.
   if (cls.contains("sorcerersupreme-mode")) return "#111214";
+  if (cls.contains("deepsea-mode"))  return "#071e2e";
   return "#0d1117";
 }
 
