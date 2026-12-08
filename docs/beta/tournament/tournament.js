@@ -5228,44 +5228,61 @@ let monitorVoiceObj = null;       // cached female voice for the in-page overlay
 const CALLING_MONITOR_SHELL = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Calling Monitor</title>
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box;margin:0;padding:0}
-body{background:#0d1117;color:#e6edf3;font-family:system-ui,"Segoe UI",Roboto,sans-serif;min-height:100vh;padding:3vh 4vw;scrollbar-width:none;-ms-overflow-style:none}
+body{background:var(--mon-bg, #0d1117);color:var(--mon-text, #e6edf3);font-family:system-ui,"Segoe UI",Roboto,sans-serif;height:100vh;overflow:hidden;padding:3vh 3vw;scrollbar-width:none;-ms-overflow-style:none}
+#mon{height:100%;display:flex;flex-direction:column}
 body::-webkit-scrollbar{display:none}
-.mon-head{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #30363d;padding-bottom:12px;margin-bottom:3vh}
+.mon-head{flex:0 0 auto;display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid var(--mon-border, #30363d);padding-bottom:1.4vh;margin-bottom:2.5vh}
+.mon-layout{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:2.5vw}
+.mon-now,.mon-upnext{min-height:0;display:flex;flex-direction:column}
+.mon-upnext{border-left:2px solid var(--mon-border, #30363d);padding-left:2.5vw;overflow:hidden}
 .mon-headline{display:flex;flex-direction:column;gap:.6vh;min-width:0}
 .mon-title{font-size:3.2vw;font-weight:800;letter-spacing:.5px}
-.mon-format{font-size:1.5vw;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:#3fb950}
-.mon-clock{font-size:2.4vw;font-weight:700;color:#8b949e;font-variant-numeric:tabular-nums;flex:0 0 auto}
-.mon-now h2{font-size:1.8vw;letter-spacing:3px;color:#3fb950;margin-bottom:1.5vh}
-.mon-upnext h2{font-size:1.8vw;letter-spacing:3px;color:#8b949e;margin:4vh 0 1.5vh}
-.mon-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(38vw,1fr));gap:2vh 2vw}
-.mon-card{background:#161b22;border:1px solid #30363d;border-radius:16px;padding:3vh 2vw;text-align:center}
-.mon-live{border-color:#3fb950;box-shadow:0 0 0 2px rgba(63,185,80,.25)}
+.mon-format{font-size:1.5vw;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--mon-accent, #3fb950)}
+.mon-clock{font-size:2.4vw;font-weight:700;color:var(--mon-muted, #8b949e);font-variant-numeric:tabular-nums;flex:0 0 auto}
+.mon-now h2{font-size:1.8vw;letter-spacing:3px;color:var(--mon-accent, #3fb950);margin-bottom:1.5vh;display:flex;align-items:center;gap:1.2vw}
+.mon-pager{display:inline-flex;gap:.6vw}
+.mon-dot{width:.8vw;height:.8vw;border-radius:50%;background:var(--mon-border, #30363d);transition:background .3s}
+.mon-dot.is-on{background:var(--mon-accent, #3fb950)}
+.mon-slides{flex:1 1 auto;min-height:0;display:grid}
+.mon-slide{grid-area:1/1;align-self:start;opacity:0;visibility:hidden;transform:translateX(4%);transition:opacity .5s ease,transform .5s ease,visibility 0s linear .5s}
+.mon-slide.is-active{opacity:1;visibility:visible;transform:none;transition:opacity .5s ease,transform .5s ease}
+.mon-upnext h2{font-size:1.8vw;letter-spacing:3px;color:var(--mon-muted, #8b949e);margin-bottom:1.5vh}
+.mon-card{background:var(--mon-card, #161b22);border:1px solid var(--mon-border, #30363d);border-radius:16px;padding:3vh 2vw;text-align:center}
+.mon-live{border-color:var(--mon-accent, #3fb950);box-shadow:0 0 0 2px color-mix(in srgb, var(--mon-accent, var(--mon-accent, #3fb950)) 25%, transparent)}
 .mon-players{display:flex;align-items:center;justify-content:center;gap:1.5vw;flex-wrap:nowrap;max-width:100%}
 .mon-p{font-size:4vw;font-weight:800;line-height:1.1;min-width:0;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mon-vs{font-size:2vw;font-weight:700;color:#8b949e;flex:0 0 auto}
+.mon-vs{font-size:2vw;font-weight:700;color:var(--mon-muted, #8b949e);flex:0 0 auto}
 .mon-score{margin-top:1.4vh;display:flex;align-items:center;justify-content:center;gap:1.2vw;font-variant-numeric:tabular-nums;line-height:1}
-.mon-score-n{font-size:5vw;font-weight:900;color:#3fb950;min-width:1.4ch;text-align:center}
-.mon-score-dash{font-size:3vw;font-weight:700;color:#6e7681}
-.mon-ctx{margin-top:1.5vh;font-size:1.6vw;color:#8b949e;font-weight:600}
-.mon-judge{margin-top:1vh;font-size:1.5vw;color:#8b949e;font-weight:600}
+.mon-score-n{font-size:5vw;font-weight:900;color:var(--mon-accent, #3fb950);min-width:1.4ch;text-align:center}
+.mon-score-dash{font-size:3vw;font-weight:700;color:var(--mon-muted, #6e7681)}
+.mon-ctx{margin-top:1.5vh;font-size:1.6vw;color:var(--mon-muted, #8b949e);font-weight:600}
+.mon-judge{margin-top:1vh;font-size:1.5vw;color:var(--mon-muted, #8b949e);font-weight:600}
 .mon-judge strong{color:#58a6ff;font-weight:800}
-.mon-next{display:flex;flex-direction:column;gap:1vh}
-.mon-next-row{display:flex;justify-content:space-between;align-items:baseline;gap:1.6vw;background:#161b22;border:1px solid #30363d;border-radius:10px;padding:1.4vh 1.6vw}
-.mon-next-players{font-size:2.2vw;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mon-next-players em{color:#8b949e;font-style:normal;font-weight:600;font-size:1.6vw;margin:0 .6vw}
-.mon-next-ctx{font-size:1.5vw;color:#8b949e;font-weight:600;flex:0 0 auto;white-space:nowrap}
-.mon-empty{font-size:2.4vw;color:#8b949e;padding:3vh 0}
+.mon-next{display:flex;flex-direction:column;gap:1.2vh}
+.mon-next-row{display:flex;flex-direction:column;gap:.4vh;background:var(--mon-card, #161b22);border:1px solid var(--mon-border, #30363d);border-radius:10px;padding:1.3vh 1.4vw}
+.mon-next-players{font-size:1.7vw;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mon-next-players em{color:var(--mon-muted, #8b949e);font-style:normal;font-weight:600;font-size:1.2vw;margin:0 .5vw}
+.mon-next-ctx{font-size:1.15vw;color:var(--mon-muted, #8b949e);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mon-next-judge{margin-left:.8vw;color:#58a6ff}
+.mon-empty{font-size:2.4vw;color:var(--mon-muted, #8b949e);padding:3vh 0}
 .mon-empty-sm{font-size:1.8vw;padding:1.5vh 0}
-.mon-fs{position:fixed;bottom:2vh;right:2vw;z-index:10;background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:10px;padding:.8vh 1.2vw;font-size:1.8vw;line-height:1;cursor:pointer;font-family:inherit;opacity:.55}
-.mon-fs:hover{opacity:1;background:#30363d}
+.mon-fs{position:fixed;bottom:2vh;right:2vw;z-index:10;background:var(--mon-card, #21262d);color:var(--mon-text, #e6edf3);border:1px solid var(--mon-border, #30363d);border-radius:10px;padding:.8vh 1.2vw;font-size:1.8vw;line-height:1;cursor:pointer;font-family:inherit;opacity:.55}
+.mon-fs:hover{opacity:1;background:var(--mon-border, #30363d)}
 :fullscreen .mon-fs{opacity:.25}
 .mon-cam{position:relative;aspect-ratio:16/9;margin:-1vh 0 2vh;background:#000;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center}
 .mon-cam-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
-.mon-cam-note{color:#8b949e;font-size:1.6vw;font-weight:600}
+.mon-cam-note{color:var(--mon-muted, #8b949e);font-size:1.6vw;font-weight:600}
 .mon-cam.has-video .mon-cam-note{display:none}
 .mon-cam-badge{position:absolute;top:1.4vh;left:1vw;z-index:1;display:flex;align-items:center;gap:.5vw;background:#da3633;color:#fff;font-size:1.2vw;font-weight:800;letter-spacing:2px;padding:.5vh .8vw;border-radius:6px}
 .mon-cam-badge::before{content:"";width:.7vw;height:.7vw;border-radius:50%;background:#fff;animation:monBlink 1.2s ease-in-out infinite}
 @keyframes monBlink{50%{opacity:.25}}
+.mon-has-cam{padding:1.6vh 1.4vw 2vh}
+.mon-has-cam .mon-cam{height:min(42vh,31vw);aspect-ratio:16/9;margin:0 auto 1.6vh}
+.mon-has-cam .mon-p{font-size:3vw}
+.mon-has-cam .mon-score{margin-top:.8vh}
+.mon-has-cam .mon-score-n{font-size:4.2vw}
+.mon-has-cam .mon-ctx{margin-top:1vh;font-size:1.3vw}
+.mon-has-cam .mon-judge{margin-top:.6vh;font-size:1.25vw}
 </style></head><body>
 <button id="mon-fs" class="mon-fs" title="Toggle fullscreen (or press F11)" aria-label="Toggle fullscreen">⛶</button>
 <div id="mon"></div>
@@ -5339,16 +5356,27 @@ function computeCallingLists(state) {
   return { live, upNext };
 }
 
+// Which live match the monitor is showing. With 2+ live matches the left side
+// rotates through them (advanceMonitorSlide, every MONITOR_SLIDE_MS); kept by
+// id so a repaint mid-rotation stays on the same match.
+const MONITOR_SLIDE_MS = 7000;
+let monitorSlideId = null;
+let monitorSlideTimer = null;
+
 function callingMonitorBoardHtml(state) {
   const { live, upNext } = computeCallingLists(state);
+  let active = live.findIndex(m => m.id === monitorSlideId);
+  if (active < 0) active = 0;
+  monitorSlideId = live.length ? live[active].id : null;
   const liveHtml = live.length
-    ? live.map(m => {
+    ? live.map((m, i) => {
         const la = typeof m.liveA === "number" ? m.liveA : 0;
         const lb = typeof m.liveB === "number" ? m.liveB : 0;
         const judge = m.judge
           ? `<div class="mon-judge">Called by <strong>${escapeHtml(m.judge)}</strong></div>`
           : "";
-        return `<div class="mon-card mon-live">${liveCamSlotHtml(m.id)}<div class="mon-players"><span class="mon-p">${escapeHtml(m.a)}</span><span class="mon-vs">VS</span><span class="mon-p">${escapeHtml(m.b)}</span></div><div class="mon-score"><span class="mon-score-n">${la}</span><span class="mon-score-dash">–</span><span class="mon-score-n">${lb}</span></div><div class="mon-ctx">${escapeHtml(callingMatchLabel(state, m))}</div>${judge}</div>`;
+        const cam = liveCamSlotHtml(m.id);
+        return `<div class="mon-card mon-live mon-slide${i === active ? " is-active" : ""}${cam ? " mon-has-cam" : ""}" data-mid="${escapeHtml(m.id)}">${cam}<div class="mon-info"><div class="mon-players"><span class="mon-p">${escapeHtml(m.a)}</span><span class="mon-vs">VS</span><span class="mon-p">${escapeHtml(m.b)}</span></div><div class="mon-score"><span class="mon-score-n">${la}</span><span class="mon-score-dash">–</span><span class="mon-score-n">${lb}</span></div><div class="mon-ctx">${escapeHtml(callingMatchLabel(state, m))}</div>${judge}</div></div>`;
       }).join("")
     : `<div class="mon-empty">No match is live right now.</div>`;
   const nextHtml = upNext.length
@@ -5360,10 +5388,16 @@ function callingMonitorBoardHtml(state) {
         return `<div class="mon-next-row"><span class="mon-next-players">${escapeHtml(m.a)} <em>vs</em> ${escapeHtml(m.b)}</span><span class="mon-next-ctx">${escapeHtml(callingMatchLabel(state, m))}${on}</span></div>`;
       }).join("")
     : `<div class="mon-empty mon-empty-sm">Nothing queued.</div>`;
+  // One dot per live match when they rotate.
+  const pager = live.length > 1
+    ? `<span class="mon-pager">${live.map((m, i) => `<span class="mon-dot${i === active ? " is-on" : ""}"></span>`).join("")}</span>`
+    : "";
   return `
     <div class="mon-head"><div class="mon-headline"><span class="mon-title">${escapeHtml(state.tournamentName || "Tournament")}</span><span class="mon-format">${escapeHtml(tournamentFormatLabel(state.mode, state.pairing, false, state.topN))}</span></div><span class="mon-clock" id="mon-clock"></span></div>
-    <section class="mon-now"><h2>NOW CALLING</h2><div class="mon-cards">${liveHtml}</div></section>
-    <section class="mon-upnext"><h2>UP NEXT</h2><div class="mon-next">${nextHtml}</div></section>`;
+    <div class="mon-layout">
+      <section class="mon-now"><h2>NOW CALLING${pager}</h2><div class="mon-slides">${liveHtml}</div></section>
+      <section class="mon-upnext"><h2>UP NEXT</h2><div class="mon-next">${nextHtml}</div></section>
+    </div>`;
 }
 
 // ---- voice for the in-page overlay (mobile): uses THIS window's speechSynthesis.
@@ -5402,6 +5436,47 @@ function announceCall(state, m) {
   callingMonitor.speak("Now calling. " + m.a + ". versus. " + m.b + "." + (label ? " " + label + "." : ""));
 }
 
+// The monitor follows the app's theme: page background, text, accent and
+// panel colours are read off this page (core.js publishes the --theme-*
+// values) and copied onto the monitor, so the projector matches the app.
+function monitorThemeStyle() {
+  const body = getComputedStyle(document.body);
+  const root = getComputedStyle(document.documentElement);
+  const v = (n, d) => (root.getPropertyValue(n) || "").trim() || d;
+  const clear = c => !c || c === "transparent" || /rgba\([^)]*,\s*0\)$/.test(c);
+  const text = body.color || "#e6edf3";
+  return {
+    vars: {
+      "--mon-bg": clear(body.backgroundColor) ? "#0d1117" : body.backgroundColor,
+      "--mon-text": text,
+      "--mon-accent": v("--theme-accent", "#3fb950"),
+      "--mon-card": v("--theme-panel", "#161b22"),
+      "--mon-border": v("--theme-panel-border", "#30363d"),
+      "--mon-muted": `color-mix(in srgb, ${text} 62%, transparent)`
+    },
+    bg: {
+      backgroundColor: clear(body.backgroundColor) ? "#0d1117" : body.backgroundColor,
+      backgroundImage: body.backgroundImage,
+      backgroundSize: body.backgroundSize,
+      backgroundPosition: body.backgroundPosition,
+      backgroundRepeat: body.backgroundRepeat,
+      backgroundAttachment: "fixed",
+      color: text
+    }
+  };
+}
+function applyMonitorTheme(varsEl, bgEl) {
+  if (!varsEl || !bgEl) return;
+  const t = monitorThemeStyle();
+  Object.keys(t.vars).forEach(k => varsEl.style.setProperty(k, t.vars[k]));
+  Object.assign(bgEl.style, t.bg);
+}
+// A theme change while the monitor is open repaints it straight away.
+try {
+  new MutationObserver(() => { if (callingMonitor && callingMonitor.isOpen()) updateCallingMonitor(); })
+    .observe(document.body, { attributes: true, attributeFilter: ["class"] });
+} catch (e) {}
+
 function updateCallingMonitor() {
   if (!callingMonitor || !callingMonitor.isOpen()) {
     callingMonitor = null; callingMonitorWin = null;
@@ -5414,6 +5489,7 @@ function updateCallingMonitor() {
     state = loadSwiss();
     const el = callingMonitor.boardEl();
     if (el) { el.innerHTML = callingMonitorBoardHtml(state); liveCamAttach(el); }
+    if (callingMonitor.themeTargets) { const tt = callingMonitor.themeTargets(); if (tt) applyMonitorTheme(tt[0], tt[1]); }
   } catch (e) { callingMonitor = null; callingMonitorWin = null; return; }
   // Voice call-outs: announce each match the moment it goes LIVE (once).
   try {
@@ -5424,6 +5500,29 @@ function updateCallingMonitor() {
     if (voiceOn) live.forEach(m => { if (!announcedLiveIds.has(m.id)) announceCall(state, m); });
     announcedLiveIds = new Set(live.map(m => m.id));
   } catch (e) { /* non-fatal */ }
+}
+
+// Show the next live match. Flips classes in place rather than repainting, so
+// the slide transition plays and the camera videos keep running.
+function advanceMonitorSlide() {
+  if (!callingMonitor || !callingMonitor.isOpen()) {
+    clearInterval(monitorSlideTimer);
+    monitorSlideTimer = null;
+    return;
+  }
+  const root = callingMonitor.boardEl();
+  if (!root) return;
+  const slides = Array.from(root.querySelectorAll(".mon-slide"));
+  if (slides.length < 2) return;
+  const cur = slides.findIndex(el => el.classList.contains("is-active"));
+  const next = (cur + 1) % slides.length;
+  slides.forEach((el, i) => el.classList.toggle("is-active", i === next));
+  root.querySelectorAll(".mon-dot").forEach((d, i) => d.classList.toggle("is-on", i === next));
+  monitorSlideId = slides[next].getAttribute("data-mid");
+}
+function startMonitorSlides() {
+  clearInterval(monitorSlideTimer);
+  monitorSlideTimer = setInterval(advanceMonitorSlide, MONITOR_SLIDE_MS);
 }
 
 // Desktop: a separate window (dual-screen / projector).
@@ -5446,6 +5545,7 @@ function openCallingMonitorWindow() {
   try { if (typeof win.__goFullscreen === "function") win.__goFullscreen(); } catch (e) {}
   callingMonitor = {
     boardEl: () => (win.document ? win.document.getElementById("mon") : null),
+    themeTargets: () => (win.document && win.document.body ? [win.document.documentElement, win.document.body] : null),
     speak: (t) => { try { win.__speak && win.__speak(t); } catch (e) {} },
     isOpen: () => !!win && !win.closed,
     voiceOn: () => !!win.__voiceOn,
@@ -5476,6 +5576,7 @@ function openCallingMonitorOverlay() {
   monitorPrime();  // unlock audio inside the toolbar-button click gesture
   callingMonitor = {
     boardEl: () => overlay.querySelector(".mon-board"),
+    themeTargets: () => [overlay, overlay],
     speak: (t) => monitorSpeak(t),
     isOpen: () => document.body.contains(overlay),
     voiceOn: () => true,
@@ -5492,7 +5593,7 @@ function openCallingMonitor() {
   }
   const touch = window.matchMedia && window.matchMedia("(pointer: coarse), (max-width: 700px)").matches;
   const ok = touch ? openCallingMonitorOverlay() : openCallingMonitorWindow();
-  if (ok) { liveCamWatchStart(); updateCallingMonitor(); }
+  if (ok) { liveCamWatchStart(); updateCallingMonitor(); startMonitorSlides(); }
 }
 
 // Rows that sit on a single nowrap line with the scrollbar hidden. They scroll
