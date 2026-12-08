@@ -10708,6 +10708,85 @@ body.mono-mode .popup-ok:hover {
     cursor: pointer;
 }
 
+/* ---- Live camera ----
+   Scoreboard: the Live button streams the judge's camera to the Calling
+   Monitor; the small preview at the top lets them aim the phone. */
+.sb-live { display: inline-flex; align-items: center; gap: 5px; }
+.sb-live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #da3633;
+    flex: 0 0 auto;
+}
+body .scoreboard-overlay .sb-live.is-on {
+    background: #da3633;
+    border-color: #da3633;
+    color: #fff;
+    font-weight: 700;
+}
+.scoreboard-overlay .sb-live.is-on .sb-live-dot {
+    background: #fff;
+    animation: sbLiveBlink 1.2s ease-in-out infinite;
+}
+.scoreboard-overlay .sb-live.is-busy { opacity: .7; cursor: progress; }
+@keyframes sbLiveBlink { 50% { opacity: .25; } }
+.sb-live-preview {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: clamp(110px, 18vw, 180px);
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    background: #000;
+    border: 2px solid #da3633;
+    border-radius: 8px;
+    z-index: 4;
+    pointer-events: none;
+}
+.sb-live-preview.hidden { display: none; }
+
+/* Calling Monitor (mobile overlay): the match's camera at the top of its card. */
+.calling-monitor-overlay .mon-cam {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    margin: -6px -2px 12px;
+    background: #000;
+    border-radius: 10px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.calling-monitor-overlay .mon-cam-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.calling-monitor-overlay .mon-cam-note { color: #8b949e; font-size: .85rem; font-weight: 600; padding: 0 12px; }
+.calling-monitor-overlay .mon-cam.has-video .mon-cam-note { display: none; }
+.calling-monitor-overlay .mon-cam-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: #da3633;
+    color: #fff;
+    font-size: .7rem;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    padding: 3px 7px;
+    border-radius: 5px;
+}
+.calling-monitor-overlay .mon-cam-badge::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #fff;
+    animation: sbLiveBlink 1.2s ease-in-out infinite;
+}
+
 .swiss-toolbar-actions {
     display: flex;
     flex-wrap: nowrap;

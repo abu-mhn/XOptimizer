@@ -46,6 +46,84 @@ let scoreboardSaveCallback = null;
 
   if (!overlay) return;
 
+  // ---- Live camera (tournament matches) ----
+  // The caller passes opts.liveCam = { start() -> Promise<MediaStream>, stop() }
+  // when the match can be streamed to the Calling Monitor (tournament.js does
+  // the streaming). The board only shows the Live button and a small preview
+  // so the judge can aim the phone at the stadium.
+  let liveCamCtl = null;
+  let liveCamOn = false;
+  let liveCamBusy = false;
+  const liveBtn = document.createElement("button");
+  liveBtn.type = "button";
+  liveBtn.id = "sb-live";
+  liveBtn.className = "scoreboard-reset sb-live hidden";
+  liveBtn.title = "Show this camera on the Calling Monitor";
+  liveBtn.setAttribute("aria-label", "Show this camera live on the Calling Monitor");
+  liveBtn.setAttribute("aria-pressed", "false");
+  liveBtn.innerHTML = '<span class="sb-live-dot" aria-hidden="true"></span><span class="sb-live-text">Live</span>';
+  overlay.querySelector(".scoreboard-divider")?.appendChild(liveBtn);
+  const livePreview = document.createElement("video");
+  livePreview.className = "sb-live-preview hidden";
+  livePreview.muted = true;
+  livePreview.autoplay = true;
+  livePreview.playsInline = true;
+  livePreview.setAttribute("playsinline", "");
+  livePreview.setAttribute("aria-hidden", "true");
+  overlay.appendChild(livePreview);
+
+  function paintLiveCam() {
+    liveBtn.classList.toggle("hidden", !liveCamCtl);
+    liveBtn.classList.toggle("is-on", liveCamOn);
+    liveBtn.classList.toggle("is-busy", liveCamBusy);
+    liveBtn.setAttribute("aria-pressed", liveCamOn ? "true" : "false");
+    liveBtn.querySelector(".sb-live-text").textContent = liveCamBusy ? "Starting\u2026" : "Live";
+    livePreview.classList.toggle("hidden", !liveCamOn);
+  }
+  function stopBoardLiveCam() {
+    if (liveCamCtl && (liveCamOn || liveCamBusy)) { try { liveCamCtl.stop(); } catch (e) {} }
+    liveCamOn = false;
+    liveCamBusy = false;
+    livePreview.srcObject = null;
+    paintLiveCam();
+  }
+  // A new match (or none) on the board: whatever was streaming stops.
+  function setBoardLiveCam(ctl) {
+    stopBoardLiveCam();
+    liveCamCtl = ctl && typeof ctl.start === "function" ? ctl : null;
+    paintLiveCam();
+  }
+  liveBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (!liveCamCtl || liveCamBusy) return;
+    if (liveCamOn) { stopBoardLiveCam(); return; }
+    const ctl = liveCamCtl;
+    liveCamBusy = true;
+    paintLiveCam();
+    ctl.start().then(stream => {
+      if (liveCamCtl !== ctl || !liveCamBusy) return; // board moved on meanwhile
+      liveCamBusy = false;
+      liveCamOn = true;
+      livePreview.srcObject = stream;
+      const p = livePreview.play();
+      if (p && p.catch) p.catch(() => {});
+      paintLiveCam();
+    }).catch(err => {
+      if (liveCamCtl !== ctl) return;
+      liveCamBusy = false;
+      paintLiveCam();
+      if (err && err.message === "cancelled") return;
+      const blocked = err && (err.name === "NotAllowedError" || err.name === "SecurityError");
+      alert(blocked
+        ? "Camera blocked. Allow camera access for this site, then tap Live again."
+        : (err && err.message === "unsupported")
+          ? "This browser can't stream the camera."
+          : (err && err.name === "NotFoundError")
+            ? "No camera found on this device."
+            : "Couldn't start the camera. Check your connection and try again.");
+    });
+  });
+
   // Neutral silhouette shown until a real photo resolves (or kept for
   // accounts with no photo). Matches the placeholder used elsewhere.
   const SB_AVATAR_PH = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%2321262d'/%3E%3Ccircle cx='32' cy='24' r='12' fill='%23484f58'/%3E%3Cpath d='M11 57c0-12 10-20 21-20s21 8 21 20z' fill='%23484f58'/%3E%3C/svg%3E";
@@ -1194,6 +1272,7 @@ let scoreboardSaveCallback = null;
     scoreboardCancelCallback = null; // saved, so the dismiss hook must not fire
     closeBtn.classList.add("hidden");
     scoreboardScoreChange = null; // stop pushing live score once the match is saved
+    setBoardLiveCam(null); // match is over, so is the stream
     if (cb) {
       // Re-key to original m.a/m.b order if the user swapped sides.
       const out = swapped
@@ -1344,6 +1423,7 @@ let scoreboardSaveCallback = null;
     swapped = false;
     scoreboardScoreChange = null;
     scoreboardCancelCallback = null;
+    setBoardLiveCam(null);
     updateDisplay();
     closeBtn?.classList.add("hidden");
     // Back to the standalone board, which does want the gate — otherwise a
@@ -1387,6 +1467,8 @@ let scoreboardSaveCallback = null;
     updateDisplay();
     scoreboardSaveCallback = typeof onSave === "function" ? onSave : null;
     closeBtn?.classList.toggle("hidden", !scoreboardSaveCallback);
+    // Only a match with a save target can go live on camera.
+    setBoardLiveCam(scoreboardSaveCallback && opts ? opts.liveCam : null);
     // Set before arming, since arming is what reads it.
     prestartEnabled = !(opts && opts.skipPrestart);
     prestartSkipped = false;

@@ -146,6 +146,8 @@ function loadJoinedRoom() {
 }
 
 function disconnectSwissRoom() {
+  stopLiveCam();
+  liveCamWatchStop();
   if (swissRoomRef) {
     try { swissRoomRef.off(); } catch (e) {}
   }
@@ -2059,7 +2061,15 @@ function startSwissMatch(matchId) {
     // called in the room and is already LIVE on the monitor; the judge opens
     // this to score, not to start anything. Battle Royale still gets the
     // gate — there the board opening IS the start of the battle.
-    { skipPrestart: true });
+    {
+      skipPrestart: true,
+      // Live button: streams this phone's camera to the Calling Monitor.
+      // Needs the room (the setup messages go through it), so a local-only
+      // tournament and score edits don't get one.
+      liveCam: (!isEdit && swissRoomRef && swissCanEdit)
+        ? { start: () => startLiveCam(matchId), stop: () => stopLiveCam(matchId) }
+        : null
+    });
 }
 
 // Flip a match to LIVE for this device: stamps startedAt so it shows as NOW
@@ -2122,6 +2132,7 @@ function markSwissMatchLive(matchId) {
 // that surface was open, so leaving it should put the match back as it was.
 function endSwissMatchLive(matchId) {
   if (swissLiveMatchId === matchId) swissLiveMatchId = null;
+  stopLiveCam(matchId);
   // The announced stamp is deliberately kept: in-flight echoes of the call
   // we're abandoning still carry it and must stay silent. A genuine re-call
   // stamps a fresh startedAt, which announces on its own.
@@ -4883,6 +4894,290 @@ function bindTournamentProfileNames(root) {
   });
 }
 
+// ===== Live camera =====
+// The judge's phone can stream its camera to the Calling Monitor while it
+// scores a match (Live button on the scoreboard). The video goes straight
+// from the phone to the monitor over WebRTC; Firebase only carries the short
+// setup messages, under liveCams/{room}:
+//   cams/{matchId}               { sid, at }  the phone that is live (sid = session)
+//   signal/{matchId}/{viewerId}  { sid, offer, answer, vIce/*, cIce/* }
+// One phone per match, any number of monitors watching it. Each monitor asks
+// for the stream (offer), the phone answers.
+// STUN only, no relay server: works on the same Wi-Fi and on most networks,
+// but a strict network (some mobile carriers, venue firewalls) can block it.
+const LIVE_CAM_RTC = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] };
+const liveCamRandId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+
+// Candidates can arrive before the remote description is set; addIceCandidate
+// throws then, so hold them until it is.
+function liveCamIceSink(pc) {
+  const queue = [];
+  const add = (c) => { pc.addIceCandidate(c).catch(() => {}); };
+  return {
+    push(raw) {
+      let c; try { c = JSON.parse(raw); } catch (e) { return; }
+      if (pc.remoteDescription) add(c); else queue.push(c);
+    },
+    flush() { while (queue.length) add(queue.shift()); }
+  };
+}
+
+// ---- phone side (the judge) ----
+let liveCamBroadcast = null; // { code, matchId, sid, stream, camRef, sigRef, peers, off }
+
+function startLiveCam(matchId) {
+  const code = swissEditCode;
+  const db = initFirebase();
+  if (!code || !db || !swissRoomRef || !swissCanEdit) return Promise.reject(new Error("no-room"));
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof RTCPeerConnection !== "function") {
+    return Promise.reject(new Error("unsupported"));
+  }
+  stopLiveCam();
+  const b = { code, matchId, sid: liveCamRandId(), stream: null, peers: new Map(), off: null };
+  liveCamBroadcast = b;
+  const alive = () => liveCamBroadcast === b;
+  return navigator.mediaDevices.getUserMedia({
+    video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } },
+    audio: false
+  }).then(stream => {
+    b.stream = stream;
+    if (!alive()) throw new Error("cancelled");
+    b.camRef = db.ref(`liveCams/${code}/cams/${matchId}`);
+    b.sigRef = db.ref(`liveCams/${code}/signal/${matchId}`);
+    return swissCoHostUidReady;
+  }).then(() => {
+    if (!alive()) throw new Error("cancelled");
+    // A dropped phone must not leave a dead camera on the monitor.
+    b.camRef.onDisconnect().remove();
+    b.sigRef.onDisconnect().remove();
+    return b.sigRef.remove().then(() => b.camRef.set({ sid: b.sid, at: firebase.database.ServerValue.TIMESTAMP }));
+  }).then(() => {
+    if (!alive()) throw new Error("cancelled");
+    const onViewer = snap => liveCamAnswerViewer(b, snap.key, snap.val());
+    const onGone = snap => liveCamDropPeer(b, snap.key);
+    b.sigRef.on("child_added", onViewer);
+    b.sigRef.on("child_removed", onGone);
+    b.off = () => { b.sigRef.off("child_added", onViewer); b.sigRef.off("child_removed", onGone); };
+    return b.stream;
+  }).catch(e => {
+    if (alive()) stopLiveCam();
+    else if (b.stream) b.stream.getTracks().forEach(t => t.stop());
+    throw e;
+  });
+}
+
+function liveCamAnswerViewer(b, vid, v) {
+  if (liveCamBroadcast !== b || !v || v.sid !== b.sid || typeof v.offer !== "string" || b.peers.has(vid)) return;
+  const pc = new RTCPeerConnection(LIVE_CAM_RTC);
+  b.peers.set(vid, pc);
+  const vRef = b.sigRef.child(vid);
+  b.stream.getTracks().forEach(t => pc.addTrack(t, b.stream));
+  pc.onicecandidate = e => {
+    if (e.candidate && liveCamBroadcast === b) vRef.child("cIce").push(JSON.stringify(e.candidate)).catch(() => {});
+  };
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === "failed" || pc.connectionState === "closed") liveCamDropPeer(b, vid);
+  };
+  const sink = liveCamIceSink(pc);
+  const iceRef = vRef.child("vIce");
+  const onIce = s => sink.push(s.val());
+  iceRef.on("child_added", onIce);
+  pc.__off = () => iceRef.off("child_added", onIce);
+  pc.setRemoteDescription({ type: "offer", sdp: v.offer })
+    .then(() => { sink.flush(); return pc.createAnswer(); })
+    .then(a => pc.setLocalDescription(a))
+    .then(() => { if (liveCamBroadcast === b) return vRef.child("answer").set(pc.localDescription.sdp); })
+    .catch(e => { console.warn("Live camera answer failed:", e); liveCamDropPeer(b, vid); });
+}
+
+function liveCamDropPeer(b, vid) {
+  const pc = b.peers.get(vid);
+  if (!pc) return;
+  b.peers.delete(vid);
+  try { pc.__off && pc.__off(); } catch (e) {}
+  try { pc.close(); } catch (e) {}
+}
+
+// Turn the camera off and take it off every monitor. matchId, when given,
+// only stops a broadcast for that match.
+function stopLiveCam(matchId) {
+  const b = liveCamBroadcast;
+  if (!b || (matchId && b.matchId !== matchId)) return;
+  liveCamBroadcast = null;
+  try { b.off && b.off(); } catch (e) {}
+  Array.from(b.peers.keys()).forEach(vid => liveCamDropPeer(b, vid));
+  if (b.stream) b.stream.getTracks().forEach(t => t.stop());
+  if (b.camRef) {
+    // Only clear the camera entry if it is still this phone's session; another
+    // device may have gone live on the same match since.
+    b.camRef.transaction(cur => (cur && cur.sid === b.sid) ? null : undefined).catch(() => {});
+    b.camRef.onDisconnect().cancel().catch(() => {});
+  }
+  if (b.sigRef) {
+    b.sigRef.onDisconnect().cancel().catch(() => {});
+    b.sigRef.once("value").then(snap => {
+      const all = snap.val() || {};
+      const updates = {};
+      Object.keys(all).forEach(k => { if (all[k] && all[k].sid === b.sid) updates[k] = null; });
+      if (Object.keys(updates).length) return b.sigRef.update(updates);
+    }).catch(() => {});
+  }
+}
+
+// ---- monitor side ----
+let liveCamWatch = null; // { code, cams, sessions: Map(matchId → session), off }
+
+function liveCamWatchStart() {
+  const code = swissEditCode;
+  if (liveCamWatch && liveCamWatch.code === code) return;
+  liveCamWatchStop();
+  const db = initFirebase();
+  if (!code || !db || !swissCanEdit || typeof RTCPeerConnection !== "function") return;
+  const w = { code, db, cams: {}, sessions: new Map(), off: null };
+  liveCamWatch = w;
+  const camsRef = db.ref(`liveCams/${code}/cams`);
+  const onCams = snap => {
+    if (liveCamWatch !== w) return;
+    w.cams = snap.val() || {};
+    liveCamSyncSessions(w);
+    if (typeof updateCallingMonitor === "function") updateCallingMonitor();
+  };
+  // Reading needs the co-host flag in place, same as writing.
+  swissCoHostUidReady.then(() => {
+    if (liveCamWatch !== w) return;
+    camsRef.on("value", onCams, e => console.warn("Live camera list failed:", e));
+    w.off = () => camsRef.off("value", onCams);
+  });
+}
+
+function liveCamWatchStop() {
+  const w = liveCamWatch;
+  if (!w) return;
+  liveCamWatch = null;
+  try { w.off && w.off(); } catch (e) {}
+  Array.from(w.sessions.keys()).forEach(id => liveCamCloseSession(w, id));
+}
+
+function liveCamSyncSessions(w) {
+  w.sessions.forEach((s, id) => {
+    const cam = w.cams[id];
+    if (!cam || cam.sid !== s.sid) liveCamCloseSession(w, id);
+  });
+  Object.keys(w.cams).forEach(id => {
+    const cam = w.cams[id];
+    if (cam && cam.sid && !w.sessions.has(id)) liveCamOpenSession(w, id, cam.sid, 0);
+  });
+}
+
+function liveCamOpenSession(w, matchId, sid, tries) {
+  const vid = liveCamRandId();
+  const pc = new RTCPeerConnection(LIVE_CAM_RTC);
+  pc.addTransceiver("video", { direction: "recvonly" });
+  const sRef = w.db.ref(`liveCams/${w.code}/signal/${matchId}/${vid}`);
+  const s = { sid, vid, pc, sRef, stream: null, video: null, failed: false, tries, offs: [], retry: null };
+  w.sessions.set(matchId, s);
+  const live = () => liveCamWatch === w && w.sessions.get(matchId) === s;
+  // Local candidates wait until the offer is written, so the phone sees the
+  // whole request in one child_added.
+  let offerSent = false;
+  const pendingIce = [];
+  const sendIce = c => sRef.child("vIce").push(JSON.stringify(c)).catch(() => {});
+  pc.onicecandidate = e => {
+    if (!e.candidate || !live()) return;
+    if (offerSent) sendIce(e.candidate); else pendingIce.push(e.candidate);
+  };
+  pc.ontrack = e => {
+    if (!live()) return;
+    s.stream = (e.streams && e.streams[0]) || new MediaStream([e.track]);
+    if (typeof updateCallingMonitor === "function") updateCallingMonitor();
+  };
+  pc.onconnectionstatechange = () => {
+    if (!live() || pc.connectionState !== "failed") return;
+    // Try again a couple of times (the phone may have switched network),
+    // then give up and say so on the monitor.
+    liveCamCloseSession(w, matchId, true);
+    if (tries < 2) {
+      s.retry = setTimeout(() => {
+        if (liveCamWatch !== w || w.sessions.has(matchId)) return;
+        const cam = w.cams[matchId];
+        if (cam && cam.sid === sid) liveCamOpenSession(w, matchId, sid, tries + 1);
+      }, 3000);
+    } else {
+      w.sessions.set(matchId, { sid, failed: true, offs: [] });
+      if (typeof updateCallingMonitor === "function") updateCallingMonitor();
+    }
+  };
+  const sink = liveCamIceSink(pc);
+  sRef.onDisconnect().remove();
+  pc.createOffer()
+    .then(o => pc.setLocalDescription(o))
+    .then(() => {
+      if (!live()) return;
+      return sRef.set({ sid, offer: pc.localDescription.sdp }).then(() => {
+        offerSent = true;
+        pendingIce.splice(0).forEach(sendIce);
+        const ansRef = sRef.child("answer");
+        const onAns = snap => {
+          const sdp = snap.val();
+          if (!sdp || pc.remoteDescription || !live()) return;
+          pc.setRemoteDescription({ type: "answer", sdp }).then(() => sink.flush()).catch(() => {});
+        };
+        const iceRef = sRef.child("cIce");
+        const onIce = snap => sink.push(snap.val());
+        ansRef.on("value", onAns);
+        iceRef.on("child_added", onIce);
+        s.offs.push(() => ansRef.off("value", onAns), () => iceRef.off("child_added", onIce));
+      });
+    })
+    .catch(e => console.warn("Live camera offer failed:", e));
+}
+
+function liveCamCloseSession(w, matchId, keepEntry) {
+  const s = w.sessions.get(matchId);
+  if (!s) return;
+  w.sessions.delete(matchId);
+  if (s.retry && !keepEntry) clearTimeout(s.retry);
+  (s.offs || []).forEach(f => { try { f(); } catch (e) {} });
+  if (s.pc) { try { s.pc.close(); } catch (e) {} }
+  if (s.video) { try { s.video.srcObject = null; s.video.remove(); } catch (e) {} }
+  if (s.sRef) {
+    s.sRef.onDisconnect().cancel().catch(() => {});
+    s.sRef.remove().catch(() => {});
+  }
+}
+
+// Card slot for a match's camera, filled with the video after each repaint.
+function liveCamSlotHtml(matchId) {
+  if (!liveCamWatch || !liveCamWatch.cams[matchId]) return "";
+  const s = liveCamWatch.sessions.get(matchId);
+  const note = s && s.failed ? "Camera can&rsquo;t connect on this network" : "Connecting camera&hellip;";
+  return `<div class="mon-cam" data-cam="${escapeHtml(matchId)}"><span class="mon-cam-note">${note}</span><span class="mon-cam-badge">LIVE</span></div>`;
+}
+
+// The board is rebuilt with innerHTML on every update, so the video elements
+// are kept here and moved into the new slots (same task, so they keep playing).
+function liveCamAttach(root) {
+  if (!root || !liveCamWatch) return;
+  root.querySelectorAll(".mon-cam[data-cam]").forEach(slot => {
+    const s = liveCamWatch.sessions.get(slot.getAttribute("data-cam"));
+    if (!s || !s.stream) return;
+    const doc = slot.ownerDocument;
+    if (!s.video || s.video.ownerDocument !== doc) {
+      if (s.video) { try { s.video.srcObject = null; } catch (e) {} }
+      const v = doc.createElement("video");
+      v.muted = true; v.autoplay = true; v.playsInline = true;
+      v.setAttribute("playsinline", "");
+      v.className = "mon-cam-video";
+      s.video = v;
+    }
+    if (s.video.srcObject !== s.stream) s.video.srcObject = s.stream;
+    slot.insertBefore(s.video, slot.firstChild);
+    slot.classList.add("has-video");
+    const p = s.video.play();
+    if (p && p.catch) p.catch(() => {});
+  });
+}
+
 // ===== Calling Monitor =====
 // A big "who's up" board — NOW CALLING (live matches) + UP NEXT — repainted on
 // every renderSwiss off local/synced state (no separate Firebase connection).
@@ -4932,6 +5227,13 @@ body::-webkit-scrollbar{display:none}
 .mon-fs{position:fixed;bottom:2vh;right:2vw;z-index:10;background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:10px;padding:.8vh 1.2vw;font-size:1.8vw;line-height:1;cursor:pointer;font-family:inherit;opacity:.55}
 .mon-fs:hover{opacity:1;background:#30363d}
 :fullscreen .mon-fs{opacity:.25}
+.mon-cam{position:relative;aspect-ratio:16/9;margin:-1vh 0 2vh;background:#000;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.mon-cam-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.mon-cam-note{color:#8b949e;font-size:1.6vw;font-weight:600}
+.mon-cam.has-video .mon-cam-note{display:none}
+.mon-cam-badge{position:absolute;top:1.4vh;left:1vw;z-index:1;display:flex;align-items:center;gap:.5vw;background:#da3633;color:#fff;font-size:1.2vw;font-weight:800;letter-spacing:2px;padding:.5vh .8vw;border-radius:6px}
+.mon-cam-badge::before{content:"";width:.7vw;height:.7vw;border-radius:50%;background:#fff;animation:monBlink 1.2s ease-in-out infinite}
+@keyframes monBlink{50%{opacity:.25}}
 </style></head><body>
 <button id="mon-fs" class="mon-fs" title="Toggle fullscreen (or press F11)" aria-label="Toggle fullscreen">⛶</button>
 <div id="mon"></div>
@@ -5014,7 +5316,7 @@ function callingMonitorBoardHtml(state) {
         const judge = m.judge
           ? `<div class="mon-judge">Called by <strong>${escapeHtml(m.judge)}</strong></div>`
           : "";
-        return `<div class="mon-card mon-live"><div class="mon-players"><span class="mon-p">${escapeHtml(m.a)}</span><span class="mon-vs">VS</span><span class="mon-p">${escapeHtml(m.b)}</span></div><div class="mon-score"><span class="mon-score-n">${la}</span><span class="mon-score-dash">–</span><span class="mon-score-n">${lb}</span></div><div class="mon-ctx">${escapeHtml(callingMatchLabel(state, m))}</div>${judge}</div>`;
+        return `<div class="mon-card mon-live">${liveCamSlotHtml(m.id)}<div class="mon-players"><span class="mon-p">${escapeHtml(m.a)}</span><span class="mon-vs">VS</span><span class="mon-p">${escapeHtml(m.b)}</span></div><div class="mon-score"><span class="mon-score-n">${la}</span><span class="mon-score-dash">–</span><span class="mon-score-n">${lb}</span></div><div class="mon-ctx">${escapeHtml(callingMatchLabel(state, m))}</div>${judge}</div>`;
       }).join("")
     : `<div class="mon-empty">No match is live right now.</div>`;
   const nextHtml = upNext.length
@@ -5072,13 +5374,14 @@ function updateCallingMonitor() {
   if (!callingMonitor || !callingMonitor.isOpen()) {
     callingMonitor = null; callingMonitorWin = null;
     announcedLiveIds = new Set(); prevMonitorVoiceOn = false;
+    liveCamWatchStop();
     return;
   }
   let state;
   try {
     state = loadSwiss();
     const el = callingMonitor.boardEl();
-    if (el) el.innerHTML = callingMonitorBoardHtml(state);
+    if (el) { el.innerHTML = callingMonitorBoardHtml(state); liveCamAttach(el); }
   } catch (e) { callingMonitor = null; callingMonitorWin = null; return; }
   // Voice call-outs: announce each match the moment it goes LIVE (once).
   try {
@@ -5103,6 +5406,9 @@ function openCallingMonitorWindow() {
   win.document.write(CALLING_MONITOR_SHELL);
   win.document.close();
   try { win.moveTo(0, 0); win.resizeTo(w, h); } catch (e) {}
+  // Closing the window drops the camera connections right away rather than
+  // at the next repaint.
+  try { win.addEventListener("pagehide", () => { if (callingMonitorWin === win) liveCamWatchStop(); }); } catch (e) {}
   // Unlock audio + try fullscreen within the click gesture (both need a gesture).
   try { if (typeof win.__prime === "function") win.__prime(); } catch (e) {}
   try { if (typeof win.__goFullscreen === "function") win.__goFullscreen(); } catch (e) {}
@@ -5126,6 +5432,7 @@ function openCallingMonitorOverlay() {
     clearInterval(overlay.__clockTimer);
     overlay.remove();
     callingMonitor = null;
+    liveCamWatchStop();
     announcedLiveIds = new Set(); prevMonitorVoiceOn = false;
     try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
   };
@@ -5153,7 +5460,7 @@ function openCallingMonitor() {
   }
   const touch = window.matchMedia && window.matchMedia("(pointer: coarse), (max-width: 700px)").matches;
   const ok = touch ? openCallingMonitorOverlay() : openCallingMonitorWindow();
-  if (ok) updateCallingMonitor();
+  if (ok) { liveCamWatchStart(); updateCallingMonitor(); }
 }
 
 // Rows that sit on a single nowrap line with the scrollbar hidden. They scroll

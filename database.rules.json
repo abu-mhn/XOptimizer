@@ -195,6 +195,34 @@
       }
     },
 
+    "liveCams": {
+      "$code": {
+        ".read": "auth != null && (root.child('swissRooms').child($code).child('hostUid').val() === auth.uid || root.child('swissRooms').child($code).child('coHostUids').child(auth.uid).val() === true)",
+        ".write": "auth != null && (root.child('swissRooms').child($code).child('hostUid').val() === auth.uid || root.child('swissRooms').child($code).child('coHostUids').child(auth.uid).val() === true)",
+        "cams": {
+          "$matchId": {
+            ".validate": "newData.hasChildren(['sid', 'at']) && $matchId.length <= 64",
+            "sid": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "at": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        },
+        "signal": {
+          "$matchId": {
+            "$viewerId": {
+              "sid": { ".validate": "newData.isString() && newData.val().length <= 40" },
+              "offer": { ".validate": "newData.isString() && newData.val().length <= 20000" },
+              "answer": { ".validate": "newData.isString() && newData.val().length <= 20000" },
+              "vIce": { "$k": { ".validate": "newData.isString() && newData.val().length <= 2000" } },
+              "cIce": { "$k": { ".validate": "newData.isString() && newData.val().length <= 2000" } },
+              "$other": { ".validate": false }
+            }
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    },
+
     "tournamentPosters": {
       "$code": {
         ".read": true,
