@@ -63,14 +63,217 @@ let scoreboardSaveCallback = null;
   liveBtn.setAttribute("aria-pressed", "false");
   liveBtn.innerHTML = '<span class="sb-live-dot" aria-hidden="true"></span><span class="sb-live-text">Live</span>';
   overlay.querySelector(".scoreboard-divider")?.appendChild(liveBtn);
+  // The preview is also the way into the instant replay: tap it to look back
+  // at the last moments (a finish the judge wants to check).
+  const livePreviewWrap = document.createElement("button");
+  livePreviewWrap.type = "button";
+  livePreviewWrap.className = "sb-live-preview hidden";
+  livePreviewWrap.title = "Tap to replay the last moments";
+  livePreviewWrap.setAttribute("aria-label", "Replay the last moments");
   const livePreview = document.createElement("video");
-  livePreview.className = "sb-live-preview hidden";
+  livePreview.className = "sb-live-preview-video";
   livePreview.muted = true;
   livePreview.autoplay = true;
   livePreview.playsInline = true;
   livePreview.setAttribute("playsinline", "");
   livePreview.setAttribute("aria-hidden", "true");
-  overlay.appendChild(livePreview);
+  livePreviewWrap.appendChild(livePreview);
+  livePreviewWrap.insertAdjacentHTML("beforeend", '<span class="sb-live-preview-hint" aria-hidden="true">&#x27F2; Replay</span>');
+  overlay.appendChild(livePreviewWrap);
+
+  // ---- Instant replay ----
+  // While Live is on, the phone keeps the recent video on the device (nothing
+  // is uploaded). Two recorders run 30s apart and each starts over every 60s,
+  // so at any moment one of them holds at least the last 30s. A replay takes
+  // whatever the older one has so far, which is a complete, playable file.
+  const REPLAY_SEG_MS = 60000;
+  const REPLAY_STAGGER_MS = 30000;
+  const REPLAY_LEAD_S = 10;        // replay starts this many seconds before now
+  const REPLAY_RATES = [1, 0.5, 0.25];
+  let replayStream = null;
+  let replaySlots = [];
+  let replayStaggerTimer = null;
+  let replayUrl = null;
+
+  function replayMime() {
+    if (typeof MediaRecorder !== "function") return null;
+    const types = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
+    for (const t of types) {
+      try { if (MediaRecorder.isTypeSupported(t)) return t; } catch (e) {}
+    }
+    return "";
+  }
+  function startReplaySlot(i) {
+    if (!replayStream) return;
+    const mime = replayMime();
+    if (mime === null) return;
+    let rec;
+    try {
+      rec = new MediaRecorder(replayStream, mime ? { mimeType: mime, videoBitsPerSecond: 2500000 } : undefined);
+    } catch (e) { return; }
+    const slot = { rec, chunks: [], startedAt: Date.now(), timer: null, waiters: [] };
+    rec.ondataavailable = (e) => {
+      if (e.data && e.data.size) slot.chunks.push(e.data);
+      const w = slot.waiters.splice(0);
+      w.forEach(fn => fn());
+    };
+    try { rec.start(1000); } catch (e) { return; }
+    slot.timer = setTimeout(() => {
+      try { rec.ondataavailable = null; rec.stop(); } catch (e) {}
+      startReplaySlot(i);
+    }, REPLAY_SEG_MS);
+    replaySlots[i] = slot;
+  }
+  function startReplayBuffer(stream) {
+    stopReplayBuffer();
+    if (typeof MediaRecorder !== "function") return;
+    replayStream = stream;
+    startReplaySlot(0);
+    replayStaggerTimer = setTimeout(() => startReplaySlot(1), REPLAY_STAGGER_MS);
+  }
+  function stopReplayBuffer() {
+    clearTimeout(replayStaggerTimer);
+    replaySlots.forEach(sl => {
+      if (!sl) return;
+      clearTimeout(sl.timer);
+      try { sl.rec.ondataavailable = null; if (sl.rec.state !== "inactive") sl.rec.stop(); } catch (e) {}
+    });
+    replaySlots = [];
+    replayStream = null;
+  }
+  // The recording so far from the recorder that has been running longest.
+  function captureReplay() {
+    return new Promise(resolve => {
+      const sl = replaySlots.filter(x => x && x.rec.state === "recording")
+        .sort((a, b) => a.startedAt - b.startedAt)[0];
+      if (!sl) { resolve(null); return; }
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        resolve(sl.chunks.length ? new Blob(sl.chunks, { type: sl.rec.mimeType || "video/webm" }) : null);
+      };
+      sl.waiters.push(finish);
+      try { sl.rec.requestData(); } catch (e) { finish(); }
+      setTimeout(finish, 700);
+    });
+  }
+
+  const replayEl = document.createElement("div");
+  replayEl.className = "sb-replay hidden";
+  replayEl.innerHTML =
+    '<video class="sb-replay-video" playsinline muted></video>' +
+    '<div class="sb-replay-top">' +
+      '<span class="sb-replay-tag">REPLAY</span>' +
+      '<span class="sb-replay-time">&minus;0.0s</span>' +
+      '<button type="button" class="sb-replay-close">Back to live &times;</button>' +
+    '</div>' +
+    '<div class="sb-replay-bar">' +
+      '<input type="range" class="sb-replay-seek" min="0" max="1000" value="1000" aria-label="Replay position">' +
+      '<div class="sb-replay-btns">' +
+        '<button type="button" data-skip="-5">&minus;5s</button>' +
+        '<button type="button" data-skip="-1">&minus;1s</button>' +
+        '<button type="button" class="sb-replay-play" aria-label="Play or pause">&#10074;&#10074;</button>' +
+        '<button type="button" data-skip="1">+1s</button>' +
+        '<button type="button" class="sb-replay-rate" aria-label="Playback speed">1&times;</button>' +
+      '</div>' +
+    '</div>';
+  overlay.appendChild(replayEl);
+  const rv = replayEl.querySelector(".sb-replay-video");
+  const rSeek = replayEl.querySelector(".sb-replay-seek");
+  const rTime = replayEl.querySelector(".sb-replay-time");
+  const rPlay = replayEl.querySelector(".sb-replay-play");
+  const rRate = replayEl.querySelector(".sb-replay-rate");
+  let rSeeking = false;
+  const replayOpen = () => !replayEl.classList.contains("hidden");
+
+  // Recorded files carry no length, so the browser reports Infinity until it
+  // has been made to scan to the end once.
+  function whenReplayDuration() {
+    return new Promise(resolve => {
+      if (isFinite(rv.duration) && rv.duration > 0) { resolve(); return; }
+      let done = false;
+      const fin = () => { if (done) return; done = true; rv.removeEventListener("durationchange", on); resolve(); };
+      const on = () => { if (isFinite(rv.duration) && rv.duration > 0) fin(); };
+      rv.addEventListener("durationchange", on);
+      try { rv.currentTime = 1e101; } catch (e) {}
+      setTimeout(fin, 2000);
+    });
+  }
+  function replayDur() { return isFinite(rv.duration) && rv.duration > 0 ? rv.duration : 0; }
+  function paintReplay() {
+    const d = replayDur();
+    const t = Math.min(rv.currentTime || 0, d);
+    rTime.textContent = "\u2212" + Math.max(0, d - t).toFixed(1) + "s";
+    if (!rSeeking) rSeek.value = d ? String(Math.round((t / d) * 1000)) : "1000";
+    rPlay.innerHTML = rv.paused ? "&#9654;" : "&#10074;&#10074;";
+  }
+  ["timeupdate", "play", "pause", "seeked", "ended"].forEach(ev => rv.addEventListener(ev, paintReplay));
+
+  function openReplay() {
+    if (replayOpen()) return;
+    livePreviewWrap.classList.add("is-busy");
+    captureReplay().then(blob => {
+      livePreviewWrap.classList.remove("is-busy");
+      if (!blob) {
+        alert(typeof MediaRecorder === "function"
+          ? "Nothing recorded yet. Give it a second, then tap again."
+          : "Replay isn't supported in this browser.");
+        return;
+      }
+      if (replayUrl) URL.revokeObjectURL(replayUrl);
+      replayUrl = URL.createObjectURL(blob);
+      rv.playbackRate = 1;
+      rRate.innerHTML = "1&times;";
+      rv.src = replayUrl;
+      replayEl.classList.remove("hidden");
+      rv.addEventListener("loadedmetadata", function once() {
+        rv.removeEventListener("loadedmetadata", once);
+        whenReplayDuration().then(() => {
+          const d = replayDur();
+          rv.currentTime = Math.max(0, d - REPLAY_LEAD_S);
+          const p = rv.play();
+          if (p && p.catch) p.catch(() => {});
+          paintReplay();
+        });
+      });
+    });
+  }
+  function closeReplay() {
+    if (!replayOpen()) return;
+    try { rv.pause(); } catch (e) {}
+    rv.removeAttribute("src");
+    try { rv.load(); } catch (e) {}
+    if (replayUrl) { URL.revokeObjectURL(replayUrl); replayUrl = null; }
+    replayEl.classList.add("hidden");
+  }
+  livePreviewWrap.addEventListener("click", (e) => { e.stopPropagation(); if (liveCamOn) openReplay(); });
+  // Taps on the replay never reach the board underneath.
+  ["click", "pointerdown", "touchstart"].forEach(ev =>
+    replayEl.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
+  replayEl.querySelector(".sb-replay-close").addEventListener("click", closeReplay);
+  rPlay.addEventListener("click", () => {
+    const d = replayDur();
+    if (rv.ended || (d && rv.currentTime >= d - 0.05)) rv.currentTime = Math.max(0, d - REPLAY_LEAD_S);
+    const p = rv.paused ? rv.play() : (rv.pause(), null);
+    if (p && p.catch) p.catch(() => {});
+  });
+  replayEl.querySelectorAll("[data-skip]").forEach(b => b.addEventListener("click", () => {
+    const d = replayDur();
+    rv.currentTime = Math.min(d, Math.max(0, (rv.currentTime || 0) + Number(b.getAttribute("data-skip"))));
+  }));
+  rRate.addEventListener("click", () => {
+    const i = REPLAY_RATES.indexOf(rv.playbackRate);
+    const r = REPLAY_RATES[(i + 1) % REPLAY_RATES.length];
+    rv.playbackRate = r;
+    rRate.innerHTML = r + "&times;";
+  });
+  rSeek.addEventListener("input", () => {
+    rSeeking = true;
+    const d = replayDur();
+    if (d) rv.currentTime = (Number(rSeek.value) / 1000) * d;
+  });
+  rSeek.addEventListener("change", () => { rSeeking = false; paintReplay(); });
 
   function paintLiveCam() {
     liveBtn.classList.toggle("hidden", !liveCamCtl);
@@ -78,12 +281,14 @@ let scoreboardSaveCallback = null;
     liveBtn.classList.toggle("is-busy", liveCamBusy);
     liveBtn.setAttribute("aria-pressed", liveCamOn ? "true" : "false");
     liveBtn.querySelector(".sb-live-text").textContent = liveCamBusy ? "Starting\u2026" : "Live";
-    livePreview.classList.toggle("hidden", !liveCamOn);
+    livePreviewWrap.classList.toggle("hidden", !liveCamOn);
   }
   function stopBoardLiveCam() {
     if (liveCamCtl && (liveCamOn || liveCamBusy)) { try { liveCamCtl.stop(); } catch (e) {} }
     liveCamOn = false;
     liveCamBusy = false;
+    closeReplay();
+    stopReplayBuffer();
     livePreview.srcObject = null;
     paintLiveCam();
   }
@@ -105,6 +310,7 @@ let scoreboardSaveCallback = null;
       liveCamBusy = false;
       liveCamOn = true;
       livePreview.srcObject = stream;
+      startReplayBuffer(stream);
       const p = livePreview.play();
       if (p && p.catch) p.catch(() => {});
       paintLiveCam();
@@ -1283,10 +1489,16 @@ let scoreboardSaveCallback = null;
     pendingResetOnPortrait = true;
     // Desktop: no portrait tilt will follow, so hide + reset the modal now.
     if (!isMobile && desktopModalOpen) closeScoreboardDesktopModal();
-    // Mobile: if we're the ones holding the screen in landscape, let go — the
-    // reset above is driven by a tilt back to portrait, which a locked screen
-    // would never deliver.
-    if (isMobile && orientationLocked) releaseLandscape();
+    // Mobile: the match is saved, so close the board right away, same as the
+    // exit button does. Waiting for a tilt back to portrait left the board up
+    // with its check button gone, which read as stuck (and a rotation-locked
+    // phone never sends that tilt at all).
+    if (isMobile) {
+      releaseLandscape();
+      overlay.classList.add("hidden");
+      pendingResetOnPortrait = false;
+      if (typeof window.resetScoreboardToDefault === "function") window.resetScoreboardToDefault();
+    }
   });
 
   const isLandscape = () => screen.orientation ? screen.orientation.type.startsWith("landscape") : window.innerWidth > window.innerHeight;
@@ -1592,6 +1804,7 @@ let scoreboardSaveCallback = null;
   // Escape is the keyboard equivalent of the same button. No-op on mobile /
   // when no modal is open.
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && replayOpen()) { closeReplay(); return; }
     if (e.key !== "Escape" || !desktopModalOpen) return;
     dismissScoreboardDesktopModal();
   });

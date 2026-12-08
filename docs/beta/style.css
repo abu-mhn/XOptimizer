@@ -10738,14 +10738,97 @@ body .scoreboard-overlay .sb-live.is-on {
     transform: translateX(-50%);
     width: clamp(110px, 18vw, 180px);
     aspect-ratio: 16 / 9;
-    object-fit: cover;
+    padding: 0;
     background: #000;
     border: 2px solid #da3633;
     border-radius: 8px;
+    overflow: hidden;
     z-index: 4;
-    pointer-events: none;
+    cursor: pointer;
 }
 .sb-live-preview.hidden { display: none; }
+.sb-live-preview.is-busy { opacity: .6; cursor: progress; }
+.sb-live-preview-video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.sb-live-preview-hint {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 2px 0 3px;
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: .5px;
+    color: #fff;
+    background: linear-gradient(transparent, rgba(0, 0, 0, .75));
+    pointer-events: none;
+}
+
+/* Instant replay over the scoreboard. */
+.sb-replay {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    background: #000;
+    display: flex;
+    flex-direction: column;
+}
+.sb-replay.hidden { display: none; }
+.sb-replay-video { flex: 1 1 auto; min-height: 0; width: 100%; object-fit: contain; background: #000; }
+.sb-replay-top {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    pointer-events: none;
+}
+.sb-replay-tag {
+    background: var(--theme-accent, #d29922);
+    color: var(--theme-accent-on, #111);
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 2px;
+    padding: 3px 8px;
+    border-radius: 5px;
+}
+.sb-replay-time { color: #fff; font-weight: 700; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px #000; }
+.sb-replay-close {
+    margin-left: auto;
+    pointer-events: auto;
+    background: rgba(0, 0, 0, .6);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, .35);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.sb-replay-bar {
+    flex: 0 0 auto;
+    padding: 8px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: var(--sb-divider, var(--theme-panel, #0d1117));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.sb-replay-seek { width: 100%; accent-color: var(--theme-accent, #d29922); }
+.sb-replay-btns { display: flex; justify-content: center; gap: 10px; }
+.sb-replay-btns button {
+    min-width: 56px;
+    padding: 8px 12px;
+    background: var(--sb-btn-bg, #21262d);
+    color: var(--sb-btn-color, #e6edf3);
+    border: 1px solid var(--sb-btn-border, #30363d);
+    border-radius: 8px;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+.sb-replay-btns .sb-replay-play { min-width: 72px; background: var(--theme-accent, #d29922); color: var(--theme-accent-on, #111); border-color: var(--theme-accent, #d29922); }
 
 /* Calling Monitor (mobile overlay): the match's camera at the top of its card. */
 .calling-monitor-overlay .mon-cam {
