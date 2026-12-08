@@ -12480,6 +12480,41 @@ button.swiss-reg-paid:hover {
     font-weight: 700;
 }
 
+/* "How ranking works" under each group's standings. */
+.swiss-rank-how {
+    margin: 8px 2px 0;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: #8b949e;
+}
+.swiss-rank-how summary {
+    cursor: pointer;
+    width: fit-content;
+    font-weight: 700;
+    color: var(--theme-accent, #3fb950);
+}
+.swiss-rank-how-body {
+    margin-top: 6px;
+    padding: 8px 10px;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+}
+.swiss-rank-how-body p { margin: 0 0 6px; }
+.swiss-rank-how-body ul,
+.swiss-rank-how-body ol { margin: 0 0 8px; padding-left: 18px; }
+.swiss-rank-how-body li { margin: 2px 0; }
+.swiss-rank-how-body strong { color: #c9d1d9; }
+.swiss-rank-how-head {
+    font-weight: 700;
+    color: #c9d1d9;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+    font-size: 0.68rem;
+}
+body.light-mode .swiss-rank-how-body { border-color: #d0d7de; }
+body.light-mode .swiss-rank-how-body strong,
+body.light-mode .swiss-rank-how-head { color: #24292f; }
+
 /* ----- match columns / cards ----- */
 .swiss-rounds-scroll {
     display: flex;

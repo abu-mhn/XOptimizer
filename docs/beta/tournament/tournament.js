@@ -2621,8 +2621,7 @@ function swissAdvancingNames(state) {
     ((b.entry.wins || 0) - (a.entry.wins || 0)) ||
     ((b.entry.pointsScored || 0) - (a.entry.pointsScored || 0)) ||
     ((b.entry.pointsDiff || 0) - (a.entry.pointsDiff || 0)) ||
-    ((b.entry.medianBuchholz || 0) - (a.entry.medianBuchholz || 0)) ||
-    (a.entry.name || "").localeCompare(b.entry.name || ""));
+    ((b.entry.medianBuchholz || 0) - (a.entry.medianBuchholz || 0)));
   return new Set(pool.slice(0, topN).map(p => p.entry.name).filter(Boolean));
 }
 
@@ -2649,7 +2648,7 @@ function renderSwissGroupStandings(state, gi, canEdit) {
       <span class="swiss-rank">${idx + 1}</span>
       ${nameCell}
       <span class="swiss-record">${row.wins}W-${row.losses}L-${row.draws}D</span>
-      <span class="swiss-tiebreak" title="Points Scored · Points Difference · Tie Break">PS ${row.pointsScored} · PD ${pd} · TB ${row.medianBuchholz}</span>
+      <span class="swiss-tiebreak" title="Points Scored · Points Difference · Tie Break (Median Buchholz)">PS ${row.pointsScored} · PD ${pd} · TB ${row.medianBuchholz}</span>
     </li>
   `;
   }).join("");
@@ -2659,7 +2658,40 @@ function renderSwissGroupStandings(state, gi, canEdit) {
       <strong>PS</strong> Points Scored ·
       <strong>PD</strong> Points Difference ·
       <strong>TB</strong> Tie Break
-    </p>`;
+    </p>
+    ${swissRankingExplainerHtml(state)}`;
+}
+
+// "How ranking works": the exact rules computeStandings applies, shown under
+// the standings so players can check a placing for themselves. Keep this in
+// step with computeStandings and the scoreboard's finish values.
+function swissRankingExplainerHtml(state) {
+  const rr = state && state.pairing === "round-robin";
+  const bye = rr
+    ? "A bye in round-robin is a sit-out and scores nothing."
+    : "A bye counts as a 4-0 win: 1 win and 4 points scored.";
+  return `
+    <details class="swiss-rank-how">
+      <summary>How ranking works</summary>
+      <div class="swiss-rank-how-body">
+        <p class="swiss-rank-how-head">Points in a match</p>
+        <ul>
+          <li>Extreme Finish: 3 points</li>
+          <li>Burst Finish: 2 points</li>
+          <li>Over Finish: 2 points</li>
+          <li>Spin Finish: 1 point</li>
+        </ul>
+        <p>The higher score wins the match. Equal scores are a draw.</p>
+        <p class="swiss-rank-how-head">Order in the group</p>
+        <ol>
+          <li><strong>Wins</strong>: most match wins first.</li>
+          <li><strong>PS, Points Scored</strong>: total points from all matches.</li>
+          <li><strong>PD, Points Difference</strong>: points scored minus points conceded.</li>
+          <li><strong>TB, Tie Break (Median Buchholz)</strong>: add up the wins of every opponent you played. With 3 or more opponents, the best and worst opponent are left out. Harder opponents give a higher number.</li>
+        </ol>
+        <p>A draw does not count as a win. ${bye}</p>
+      </div>
+    </details>`;
 }
 
 // Rename a participant everywhere their name appears — groups, the
@@ -8490,8 +8522,7 @@ function computeCombinedSwissStandings(state) {
     (b.wins - a.wins) ||
     (b.pointsScored - a.pointsScored) ||
     (b.pointsDiff - a.pointsDiff) ||
-    (b.medianBuchholz - a.medianBuchholz) ||
-    a.name.localeCompare(b.name)
+    (b.medianBuchholz - a.medianBuchholz)
   );
 }
 
@@ -8568,8 +8599,7 @@ function computeStandings(members, matches, groupIndex, isRoundRobin) {
       (b.wins - a.wins) ||
       (b.pointsScored - a.pointsScored) ||
       (b.pointsDiff - a.pointsDiff) ||
-      (b.medianBuchholz - a.medianBuchholz) ||
-      a.name.localeCompare(b.name)
+      (b.medianBuchholz - a.medianBuchholz)
     );
 }
 
@@ -8736,8 +8766,7 @@ function bracketSeedingFromStandings(state) {
       ((b.wins || 0) - (a.wins || 0)) ||
       ((b.pointsScored || 0) - (a.pointsScored || 0)) ||
       ((b.pointsDiff || 0) - (a.pointsDiff || 0)) ||
-      ((b.medianBuchholz || 0) - (a.medianBuchholz || 0)) ||
-      (a.name || "").localeCompare(b.name || "")
+      ((b.medianBuchholz || 0) - (a.medianBuchholz || 0))
     );
     const wild1 = thirds[0]?.name || null;
     const wild2 = thirds[1]?.name || null;
@@ -8919,8 +8948,7 @@ function topNSeededParticipants(state, topN) {
     ((b.entry.wins || 0) - (a.entry.wins || 0)) ||
     ((b.entry.pointsScored || 0) - (a.entry.pointsScored || 0)) ||
     ((b.entry.pointsDiff || 0) - (a.entry.pointsDiff || 0)) ||
-    ((b.entry.medianBuchholz || 0) - (a.entry.medianBuchholz || 0)) ||
-    (a.entry.name || "").localeCompare(b.entry.name || "")
+    ((b.entry.medianBuchholz || 0) - (a.entry.medianBuchholz || 0))
   );
   const top = pool.slice(0, topN).map(p => p.entry.name || null);
   // Standard cross-bracket seeding: pair seed 1 vs seed N, 2 vs N-1, etc.,
