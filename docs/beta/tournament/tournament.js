@@ -163,6 +163,7 @@ function disconnectSwissRoom() {
   swissCoHostUidWritten = false;
   swissCoHostUidReady = Promise.resolve();
   swissSessionRole = null;
+  swissAdminMode = false;
   saveJoinedRoom(null);
   // Drop any match-linked state on the scoreboard so leaving a room doesn't
   // leave stale match names / score / save callback on the overlay.
@@ -226,8 +227,18 @@ function subHostKey(name) {
   return String(name || "").trim().toLowerCase().replace(/[.#$/[\]]/g, "_");
 }
 
+// Admin mode: a Developer account that joined through the Admin option.
+// It gets full co-host control of any open tournament (start it, close
+// registration, score, remove players) and can close the room for good,
+// e.g. when an organiser forgot about it. Reset when leaving the room.
+let swissAdminMode = false;
+function isSwissAdmin() {
+  return swissAdminMode && typeof window.isDeveloper === "function" && window.isDeveloper();
+}
+
 // True when the signed-in account's username is on this room's sub-host list.
 function isCurrentUserSubHost() {
+  if (isSwissAdmin()) return true;
   const uname = (window.getCurrentUsername && window.getCurrentUsername()) || "";
   const key = subHostKey(uname);
   return !!(key && swissSubHosts && swissSubHosts[key]);
@@ -1893,17 +1904,24 @@ function resetSwiss() {
   const state = loadSwiss();
   const hasAny = state.groups || Object.keys(state.matches || {}).length > 0 || isRegisteringPhase(state);
   const inRoom = !!swissEditCode;
+  const asAdmin = !swissIsHost && isSwissAdmin();
+  const actsAsHost = swissIsHost || asAdmin;
   // Self-cancel — registrant IDs the user owns in this room. Only
   // meaningful for non-hosts during the registering phase: hosts use
   // the X-next-to-name button, and a started tournament can't have its
   // registrants pulled out mid-flight without breaking pairings.
-  const canSelfCancel = inRoom && !swissIsHost && isRegisteringPhase(state);
+  const canSelfCancel = inRoom && !actsAsHost && isRegisteringPhase(state);
   const myRegIds = canSelfCancel ? findMyRegistrantIds(state, swissEditCode) : [];
   // The dialog only describes the live room being torn down. Past
   // tournament history entries (Tournament History tab) are stored
   // separately and never touched by reset.
   let promptMsg;
-  if (inRoom && !swissIsHost) {
+  if (asAdmin) {
+    const tName = (state.tournamentName || "").trim() || "this tournament";
+    promptMsg = `Admin: close ${tName} for everyone?
+
+The room is deleted and it leaves Open Tournaments. Registrants and scores in it are removed. This can't be undone.`;
+  } else if (inRoom && !swissIsHost) {
     promptMsg = myRegIds.length
       ? "Leave this live room? Your registration will be removed too."
       : "Leave this live room?";
@@ -1920,10 +1938,21 @@ function resetSwiss() {
   } else {
     promptMsg = "Reset this live tournament? The room (groups, matches, scores) will be cleared. Past tournaments in your history won't be affected.";
   }
-  if ((hasAny || inRoom) && !confirm(promptMsg)) return;
+  if ((hasAny || inRoom) && !confirm(promptMsg)) {
+    // An admin who doesn't want to close it can still just step out and
+    // leave the tournament running. Drop the admin's co-host entry first.
+    if (asAdmin && confirm("Leave without closing? The tournament keeps running.")) {
+      const uid = window.getCurrentUser && window.getCurrentUser() && window.getCurrentUser().uid;
+      if (uid && swissRoomRef) swissRoomRef.child("coHostUids/" + uid).set(null).catch(() => {});
+      disconnectSwissRoom();
+      localStorage.setItem(SWISS_KEY, JSON.stringify({ groups: null, matches: {}, groupRounds: [], phase: "running", registrants: {} }));
+      renderSwiss();
+    }
+    return;
+  }
 
   // Capture codes BEFORE disconnecting (disconnectSwissRoom clears them).
-  const wasHost = swissIsHost;
+  const wasHost = actsAsHost;
   const codeForRemote = swissEditCode;
   const viewCodeForRemote = swissViewCode;
   const dbHandle = swissDb;
@@ -5640,7 +5669,7 @@ function renderSwiss() {
   const isRegistering = isRegisteringPhase(state);
   const hasTournament = hasGroups || bracketActive || isRegistering;
   const inRoom = !!swissEditCode;
-  const inRoomNonHost = inRoom && !swissIsHost;
+  const inRoomNonHost = inRoom && !swissIsHost && !isSwissAdmin();
 
   // Hide the setup form once we have a live tournament OR when the user is
   // connected to someone else's room (they shouldn't generate their own).
@@ -6214,7 +6243,7 @@ function renderSwissRegisteringMarkup(state) {
   // Through the same helper as the running toolbar so the two can never drift,
   // though a tournament still taking registrations is by definition not
   // finished — this screen always says Reset (host) or Leave (co-host).
-  const exitB = swissExitButtonState(state, isHost, !!swissEditCode);
+  const exitB = swissExitButtonState(state, isHost || isSwissAdmin(), !!swissEditCode);
   // Hosts AND co-hosts can both start the tournament, remove registrants,
   // edit the name, etc. The Reset / Leave behaviour still differs by
   // role — only the original host wipes the room; co-hosts just
@@ -13717,6 +13746,26 @@ function openJoinChoicePopup(room) {
     if (cancelBtn) cancelBtn.onclick = null;
   };
 
+  // Admin — Developer accounts only. Full control of any open tournament,
+  // e.g. to start or close one an organiser forgot about. Built here so the
+  // per-page popup markup doesn't need a copy.
+  const isDev = typeof window.isDeveloper === "function" && window.isDeveloper();
+  let adminBtn = popup.querySelector("#tournament-join-admin");
+  if (!adminBtn && isDev) {
+    adminBtn = document.createElement("button");
+    adminBtn.type = "button";
+    adminBtn.id = "tournament-join-admin";
+    adminBtn.className = "tournament-mode-btn tournament-mode-admin";
+    adminBtn.innerHTML = `<span class="tournament-mode-name">Admin</span>
+      <span class="tournament-mode-desc">Full control: start it, close registration, score, remove players, or close the tournament.</span>`;
+    const choices = popup.querySelector(".tournament-mode-choices");
+    if (choices) choices.insertBefore(adminBtn, choices.firstChild);
+  }
+  if (adminBtn) {
+    adminBtn.style.display = isDev ? "" : "none";
+    adminBtn.onclick = isDev ? () => { close(); joinTournamentAsCoHost(room, true); } : null;
+  }
+
   // Co-hosts are no longer joined by host code — the host grants co-host
   // access by listing usernames in the Sub-hosts popup. Hide the option.
   if (cohostBtn) {
@@ -13972,12 +14021,15 @@ function showCoHostCodePopup(room) {
   setTimeout(() => input?.focus(), 0);
 }
 
-function joinTournamentAsCoHost(room) {
+function joinTournamentAsCoHost(room, asAdmin) {
   if (!firebaseReady()) {
     alert("Live sync isn't configured on this build.");
     return;
   }
   disconnectSwissRoom();
+  // Set after disconnectSwissRoom (which clears it) and before connecting,
+  // so the first render already has co-host rights.
+  swissAdminMode = !!asAdmin && typeof window.isDeveloper === "function" && window.isDeveloper();
   localStorage.setItem(SWISS_KEY, JSON.stringify({ groups: null, matches: {}, groupRounds: [], phase: "running", registrants: {} }));
   // asHost is account-scoped (hostUid match) — a co-host joining a room
   // that happens to have been hosted from this device by another account

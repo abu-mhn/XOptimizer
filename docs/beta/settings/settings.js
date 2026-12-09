@@ -1486,3 +1486,42 @@ if ("serviceWorker" in navigator) {
         .finally(() => { saveBtn.disabled = false; });
     });
   })();
+
+// Tester mode — Tester-tagged accounts only. On: see the new Rise:Up design
+// (/beta/). Off: stay on the old X Optimizer design. Saved per device in
+// xopt:testerMode; js/design-gate.js reads it. Switching also sets
+// xopt:design so the page moves at once instead of after sign-in resolves.
+(function initTesterModeSetting() {
+  const row = document.getElementById("tester-mode-row");
+  const btn = document.getElementById("tester-mode-btn");
+  const status = document.getElementById("tester-mode-status");
+  if (!row || !btn || !status) return; // not the settings page
+
+  const KEY = "xopt:testerMode";
+  function isOn() {
+    try { return localStorage.getItem(KEY) !== "off"; } catch (e) { return true; }
+  }
+  function paint() {
+    const tester = typeof window.isTester === "function" && window.isTester();
+    row.classList.toggle("hidden", !tester);
+    status.classList.toggle("hidden", !tester);
+    if (!tester) return;
+    const on = isOn();
+    btn.textContent = on ? "Turn off" : "Turn on";
+    status.textContent = on
+      ? "On — you see the new Rise:Up design."
+      : "Off — you see the old X Optimizer design.";
+  }
+  btn.addEventListener("click", () => {
+    const on = !isOn();
+    try {
+      localStorage.setItem(KEY, on ? "on" : "off");
+      localStorage.setItem("xopt:design", on ? "new" : "old");
+    } catch (e) {}
+    // Reload: the head snippet sends the page to the matching design.
+    location.reload();
+  });
+  window.addEventListener("userprofilechange", paint);
+  if (typeof window.onAuthChange === "function") window.onAuthChange(() => setTimeout(paint, 0));
+  paint();
+})();

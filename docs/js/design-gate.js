@@ -30,6 +30,9 @@
     return new URL((toNew ? "beta/" : "../") + rel, base).href + location.hash;
   }
   function settle(isTester) {
+    // A Tester can switch the new design off in Settings (Tester mode);
+    // that choice is per device, under xopt:testerMode = "off".
+    try { if (isTester && localStorage.getItem("xopt:testerMode") === "off") isTester = false; } catch (e) {}
     try { localStorage.setItem(KEY, isTester ? "new" : "old"); } catch (e) {}
     if (isTester && SIDE === "old") location.replace(target(true));
     else if (!isTester && SIDE === "new") location.replace(target(false));
