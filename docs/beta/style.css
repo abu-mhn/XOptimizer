@@ -1906,6 +1906,26 @@ body.light-mode .btn.account-welcome-btn.is-primary {
 .account-card-cover .account-profile-avatar:hover {
     filter: brightness(0.68);
 }
+/* Profile view / edit mode (settings.js initAccountPage). The page is
+   view-only until Edit profile opens #edit. */
+#account-signedin:not(.is-editing) .account-edit-only,
+#account-signedin.is-editing .account-view-only { display: none !important; }
+#account-signedin:not(.is-editing) .account-bio-field.is-empty { display: none; }
+#account-signedin:not(.is-editing) .account-banner,
+#account-signedin:not(.is-editing) .account-card-cover .account-profile-avatar { cursor: default; }
+#account-signedin:not(.is-editing) .account-banner:hover,
+#account-signedin:not(.is-editing) .account-card-cover .account-profile-avatar:hover { filter: none; }
+#account-signedin:not(.is-editing) .account-profile-username { cursor: default; }
+#account-signedin:not(.is-editing) .account-profile-username:focus { background: transparent; border-color: transparent; }
+#account-signedin.is-editing .account-profile-username { border-color: rgba(139, 148, 158, 0.35); }
+.account-bio-view {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.45;
+}
+#account-edit-btn { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+#account-edit-btn svg { width: 16px; height: 16px; flex: 0 0 auto; }
 .account-edit-hint {
     margin: 0;
     font-size: 0.78rem;
@@ -10844,7 +10864,22 @@ body .scoreboard-overlay .sb-live.is-on {
 }
 .calling-monitor-overlay .mon-has-cam .mon-cam { max-height: 45vh; }
 /* Live matches rotate as slides (one shown at a time). */
-.calling-monitor-overlay .mon-slides { display: grid; }
+.calling-monitor-overlay .mon-slides { display: grid; grid-template-columns: minmax(0, 1fr); }
+/* Keep the card inside the screen: without min-width 0 the grid / flex items
+   grow to fit a long name and the card runs off the right edge. */
+.calling-monitor-overlay .mon-slide,
+.calling-monitor-overlay .mon-info,
+.calling-monitor-overlay .mon-now,
+.calling-monitor-overlay .mon-upnext { min-width: 0; }
+/* Phones (portrait): stack the names — A / VS / B — each with the full card
+   width, and put the Up Next round label under the names. */
+@media (max-width: 560px) {
+    .calling-monitor-overlay .mon-players { flex-direction: column; gap: 2px; }
+    .calling-monitor-overlay .mon-p { max-width: 100%; font-size: 1.5rem; }
+    .calling-monitor-overlay .mon-vs { font-size: .8rem; letter-spacing: 2px; }
+    .calling-monitor-overlay .mon-next-row { flex-direction: column; align-items: flex-start; gap: 2px; }
+    .calling-monitor-overlay .mon-next-players { max-width: 100%; }
+}
 .calling-monitor-overlay .mon-slide { grid-area: 1 / 1; align-self: start; opacity: 0; visibility: hidden; transform: translateX(4%); transition: opacity .5s ease, transform .5s ease, visibility 0s linear .5s; }
 .calling-monitor-overlay .mon-slide.is-active { opacity: 1; visibility: visible; transform: none; transition: opacity .5s ease, transform .5s ease; }
 .calling-monitor-overlay .mon-now h2 { display: flex; align-items: center; gap: 10px; }

@@ -565,6 +565,32 @@ function publishOpenRoomIndex(editCode, state) {
 const MYT_OFFSET_MS = 8 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// ===== Closing an abandoned tournament (T+2) =====
+//
+// A tournament that was never started, or started and never finished, used
+// to stay in Open Tournaments forever. It now leaves the lobby at Malaysian
+// midnight two days after its day T: the event date when the host set one
+// (eventDetails.date, "YYYY-MM-DD"), otherwise the day it was created. So an
+// event on the 9th is gone from the 11th, 00:00 MYT.
+//
+// Same mechanism as the finished-tournament close above: done by whichever
+// device next refreshes the lobby, and it removes ONLY the lobby entry. The
+// room and everything in it stay in the database, untouched.
+const ABANDON_AFTER_DAYS = 2;
+function abandonedPastT2(eventDetails, createdAt) {
+  let dayStartUtc = NaN; // start of day T, as a Malaysian-midnight epoch
+  const ev = eventDetails && typeof eventDetails.date === "string" ? eventDetails.date : "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ev);
+  if (m) {
+    dayStartUtc = Date.UTC(+m[1], +m[2] - 1, +m[3]) - MYT_OFFSET_MS;
+  } else if (createdAt) {
+    const t = new Date(createdAt).getTime();
+    if (!isNaN(t)) dayStartUtc = Math.floor((t + MYT_OFFSET_MS) / DAY_MS) * DAY_MS - MYT_OFFSET_MS;
+  }
+  if (isNaN(dayStartUtc)) return false;        // no usable date — leave it alone
+  return Date.now() >= dayStartUtc + ABANDON_AFTER_DAYS * DAY_MS;
+}
+
 function finishedBeforeToday(archivedAt) {
   if (!archivedAt) return false;              // never completed, or never archived
   const done = new Date(archivedAt);
@@ -4172,6 +4198,68 @@ function composeTournamentShareMessage(state, details) {
   return lines.join("\n");
 }
 
+// The short version: name, the event details and the link — no invite line,
+// no tutorial note. A private room still carries its join code, since the
+// link alone can't get anyone in.
+function composeTournamentShareMessageSimple(state, details) {
+  const d = details || {};
+  const name = (state?.tournamentName || "").trim() || "Tournament";
+  const lines = [name];
+  if (d.venue)   lines.push(`Venue: ${d.venue}`);
+  if (d.date)    lines.push(`Date: ${formatShareDate(d.date)}`);
+  if (d.time)    lines.push(`Time: ${d.time}`);
+  if (d.stadium) lines.push(`Stadium: ${d.stadium}`);
+  if (d.rule)    lines.push(`Rule: ${d.rule}`);
+  if (d.remark)  lines.push(`Remark: ${d.remark}`);
+  const joinCode = (state && state.visibility === "closed")
+    ? (swissViewCode || (state && state.viewCode) || "")
+    : "";
+  if (joinCode) {
+    lines.push("");
+    lines.push(`${SHARE_TOURNAMENT_JOIN_CODE_LABEL} ${joinCode}`);
+  }
+  lines.push("");
+  lines.push("Link:");
+  lines.push(SHARE_TOURNAMENT_URL);
+  return lines.join("\n");
+}
+
+// Ask which version to share: Full (with the invite and tutorial note) or
+// Simple (details + link only). Calls onPick("full" | "simple").
+function showShareVersionChooser(onPick) {
+  let overlay = document.getElementById("share-version-popup");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.id = "share-version-popup";
+    overlay.className = "popup-overlay hidden";
+    overlay.innerHTML = `
+      <div class="popup-card">
+        <h2 class="popup-title">Share Tournament</h2>
+        <div class="tournament-mode-choices">
+          <button type="button" class="tournament-mode-btn" data-share-version="simple">
+            <span class="tournament-mode-name">Simple</span>
+            <span class="tournament-mode-desc">Just the tournament details and the link.</span>
+          </button>
+          <button type="button" class="tournament-mode-btn" data-share-version="full">
+            <span class="tournament-mode-name">Full</span>
+            <span class="tournament-mode-desc">Details and link, plus the invite and how-to-register note for new players.</span>
+          </button>
+        </div>
+        <button type="button" class="btn popup-cancel" data-share-version="">Cancel</button>
+      </div>`;
+    document.body.appendChild(overlay);
+  }
+  const close = () => overlay.classList.add("hidden");
+  overlay.onclick = (e) => {
+    if (e.target === overlay) { close(); return; }
+    const b = e.target.closest("[data-share-version]");
+    if (!b) return;
+    close();
+    if (b.dataset.shareVersion) onPick(b.dataset.shareVersion);
+  };
+  overlay.classList.remove("hidden");
+}
+
 // Briefly flash a thumbs-up on the share button to confirm the message
 // was copied to the clipboard, then restore the original icon.
 function flashShareButton(btn) {
@@ -4285,8 +4373,14 @@ function bindSwissShareButton(view) {
     // there is nothing left to fill in — for the host or anyone else.
     // Getting a form every single time you wanted to send a link was the
     // reason this moved.
-    const state = loadSwiss();
-    dispatchShareMessage(composeTournamentShareMessage(state, state.eventDetails), btn);
+    // One question: the Full invite or the Simple details-and-link version.
+    showShareVersionChooser((version) => {
+      const state = loadSwiss();
+      const msg = version === "simple"
+        ? composeTournamentShareMessageSimple(state, state.eventDetails)
+        : composeTournamentShareMessage(state, state.eventDetails);
+      dispatchShareMessage(msg, btn);
+    });
   });
 }
 
@@ -10316,12 +10410,13 @@ function showManualScorePopup(matchId) {
   const cancelBtn = popup.querySelector("#manual-score-cancel");
 
   // Re-scoring a finished match pre-fills what's already there; a fresh match
-  // starts at 0 - 0.
+  // starts EMPTY (like Challonge). A pre-filled 0 can't be selected in a
+  // number box on phones, so typing 4 gave "40" or "04" — a wrong score.
   const isEdit = match.scoreA != null && match.scoreB != null;
   if (nameA) nameA.textContent = match.a || "";
   if (nameB) nameB.textContent = match.b || "";
-  if (inputA) inputA.value = isEdit ? match.scoreA : 0;
-  if (inputB) inputB.value = isEdit ? match.scoreB : 0;
+  if (inputA) { inputA.value = isEdit ? match.scoreA : ""; inputA.placeholder = "0"; }
+  if (inputB) { inputB.value = isEdit ? match.scoreB : ""; inputB.placeholder = "0"; }
   if (status) status.textContent = "";
 
   popup.classList.remove("hidden");
@@ -10354,8 +10449,18 @@ function showManualScorePopup(matchId) {
   };
 
   const save = () => {
-    const a = Number(inputA?.value);
-    const b = Number(inputB?.value);
+    const rawA = String(inputA?.value ?? "").trim();
+    const rawB = String(inputB?.value ?? "").trim();
+    if (rawA === "" || rawB === "") {
+      if (status) {
+        status.textContent = "Enter a score for both players.";
+        status.className = "swiss-join-status is-err";
+      }
+      (rawA === "" ? inputA : inputB)?.focus();
+      return;
+    }
+    const a = Number(rawA);
+    const b = Number(rawB);
     if (!Number.isFinite(a) || !Number.isFinite(b) || a < 0 || b < 0
         || !Number.isInteger(a) || !Number.isInteger(b)) {
       if (status) {
@@ -10388,7 +10493,13 @@ function showManualScorePopup(matchId) {
   saveBtn.onclick = save;
   cancelBtn.onclick = cancel;
   const onKey = (e) => {
-    if (e.key === "Enter") { e.preventDefault(); save(); }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      // Enter / "Next" in the first box with the second still empty goes to
+      // the second box (only when pressed, never on its own while typing).
+      if (e.target === inputA && inputB && String(inputB.value).trim() === "") { inputB.focus(); return; }
+      save();
+    }
     else if (e.key === "Escape") { e.preventDefault(); cancel(); }
   };
   if (inputA) inputA.onkeydown = onKey;
@@ -12936,6 +13047,13 @@ function refreshOpenTournamentRooms() {
           // Registering AND running rooms stay listed — running ones just
           // can't take new registrations. Only a vanished room (phase is
           // null because the host reset/deleted it) gets pruned.
+          // Never closed by anyone and now past T+2: drop it from the lobby.
+          // The room itself is kept (see abandonedPastT2).
+          if ((phase === "registering" || phase === "running") &&
+              abandonedPastT2(eventDetails, room.createdAt)) {
+            db.ref("openTournaments/" + room.editCode).set(null).catch(() => {});
+            return;
+          }
           if (phase === "registering" || phase === "running") {
             // Finished today: still listed, but it must not keep claiming to
             // be in progress. That badge is half the reason these get left

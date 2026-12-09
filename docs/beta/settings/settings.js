@@ -640,6 +640,53 @@ if ("serviceWorker" in navigator) {
     let pendingPhotoPos = "";
     let pendingBannerPos = "";
 
+    // ----- View / edit mode -----
+    // The profile is view-only; "Edit profile" opens the edit page at
+    // #edit (so the phone's back button returns to the view). Photo and
+    // banner taps, the username and the bio only work while editing.
+    const bioView = document.getElementById("account-bio-view");
+    const bioField = document.getElementById("account-bio-field");
+    const legendEl = document.getElementById("account-legend");
+    const cancelEditBtn = document.getElementById("account-cancel-edit-btn");
+    const isEditing = () => !!(signedIn && signedIn.classList.contains("is-editing"));
+    function paintBioView() {
+      const text = (bioInput && bioInput.value || "").trim();
+      if (bioView) bioView.textContent = text;
+      if (bioField) bioField.classList.toggle("is-empty", !text);
+    }
+    function applyEditMode() {
+      const editing = location.hash === "#edit";
+      if (signedIn) signedIn.classList.toggle("is-editing", editing);
+      if (nameInput) nameInput.readOnly = !editing;
+      if (legendEl) legendEl.textContent = editing ? "Edit profile" : "Profile";
+      if (!editing) {
+        // Leaving without saving drops unsaved changes.
+        if (lastFilledProfile) fill(lastFilledProfile);
+        nameInput?.blur();
+      }
+      setStatus("", "");
+      if (editing) window.scrollTo(0, 0);
+    }
+    function leaveEdit() {
+      if (location.hash !== "#edit") return;
+      // Came here from the view: step back so the history stays clean.
+      if (history.state && history.state.accountEdit) history.back();
+      else { history.replaceState(null, "", location.pathname + location.search); applyEditMode(); }
+    }
+    document.getElementById("account-edit-btn")?.addEventListener("click", (e) => {
+      e.preventDefault();
+      history.pushState({ accountEdit: true }, "", "#edit");
+      applyEditMode();
+    });
+    cancelEditBtn?.addEventListener("click", leaveEdit);
+    window.addEventListener("hashchange", applyEditMode);
+    window.addEventListener("popstate", applyEditMode);
+    // In view mode the photo and banner aren't buttons: swallow the tap
+    // before it reaches the change-photo handlers.
+    signedIn?.querySelector(".account-card-cover")?.addEventListener("click", (e) => {
+      if (!isEditing()) { e.stopPropagation(); e.preventDefault(); }
+    }, true);
+
     const setStatus = (msg, kind) => {
       if (!statusEl) return;
       statusEl.textContent = msg || "";
@@ -683,6 +730,7 @@ if ("serviceWorker" in navigator) {
       pendingBannerPos = (profile && profile.bannerPos) || "";
       if (nameInput) nameInput.value = (profile && profile.username) || "";
       if (bioInput) bioInput.value = (profile && profile.bio) || "";
+      paintBioView();
       renderAccountTags(lastFilledProfile);
       if (avatar) {
         avatar.src = pendingPhoto || PLACEHOLDER;
@@ -1481,10 +1529,21 @@ if ("serviceWorker" in navigator) {
         bannerPos: pendingBannerPos,
         bio: (bioInput?.value || "").trim()
       })
-        .then(() => setStatus("Profile saved ✓", "ok"))
+        .then(() => {
+          // Keep what was saved as the shown profile, then back to the view.
+          lastFilledProfile = Object.assign({}, lastFilledProfile || {}, {
+            username, photo: pendingPhoto, banner: pendingBanner,
+            photoPos: pendingPhotoPos, bannerPos: pendingBannerPos,
+            bio: (bioInput?.value || "").trim()
+          });
+          leaveEdit();
+          setStatus("Profile saved ✓", "ok");
+        })
         .catch(e => setStatus(e.message || "Couldn't save your profile.", "err"))
         .finally(() => { saveBtn.disabled = false; });
     });
+
+    applyEditMode();
   })();
 
 // Tester mode — Tester-tagged accounts only. On: see the new Rise:Up design

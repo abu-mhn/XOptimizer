@@ -54,6 +54,11 @@ let scoreboardSaveCallback = null;
   let liveCamCtl = null;
   let liveCamOn = false;
   let liveCamBusy = false;
+  // Starting the camera (permission prompt, camera hand-off) can make Android
+  // drop fullscreen / the landscape lock for a moment, which fires a
+  // "turned to portrait" event. Until this time, the orientation handler
+  // waits and re-checks instead of closing the board and resetting the match.
+  let sbOrientGraceUntil = 0;
   const liveBtn = document.createElement("button");
   liveBtn.type = "button";
   liveBtn.id = "sb-live";
@@ -304,8 +309,16 @@ let scoreboardSaveCallback = null;
     if (liveCamOn) { stopBoardLiveCam(); return; }
     const ctl = liveCamCtl;
     liveCamBusy = true;
+    sbOrientGraceUntil = Date.now() + 15000;
     paintLiveCam();
+    // Once the camera has settled, give the phone a moment to rotate back,
+    // and take the landscape lock back if Android dropped it.
+    const settle = () => {
+      sbOrientGraceUntil = Date.now() + 2500;
+      if (typeof window.__sbRelock === "function") window.__sbRelock();
+    };
     ctl.start().then(stream => {
+      settle();
       if (liveCamCtl !== ctl || !liveCamBusy) return; // board moved on meanwhile
       liveCamBusy = false;
       liveCamOn = true;
@@ -315,6 +328,7 @@ let scoreboardSaveCallback = null;
       if (p && p.catch) p.catch(() => {});
       paintLiveCam();
     }).catch(err => {
+      settle();
       if (liveCamCtl !== ctl) return;
       liveCamBusy = false;
       paintLiveCam();
@@ -1853,8 +1867,25 @@ let scoreboardSaveCallback = null;
     return true;
   };
 
+  // Re-take the landscape lock after the camera starts (see sbOrientGraceUntil).
+  window.__sbRelock = () => {
+    if (!isMobile || overlay.classList.contains("hidden")) return;
+    if (orientationLocked && screen.orientation && screen.orientation.lock) {
+      Promise.resolve().then(() => screen.orientation.lock("landscape")).catch(() => {});
+    }
+  };
+
   if (isMobile) {
+    let orientRecheck = null;
     const handleOrientation = () => {
+      clearTimeout(orientRecheck);
+      // Portrait during the camera grace window: not a real "turned away".
+      // Check again shortly; only close if it's still portrait after it ends.
+      if (!isLandscape() && !portraitOverride && Date.now() < sbOrientGraceUntil &&
+          !overlay.classList.contains("hidden")) {
+        orientRecheck = setTimeout(handleOrientation, Math.min(1000, sbOrientGraceUntil - Date.now() + 50));
+        return;
+      }
       const armed = scoreboardEnabled || !!scoreboardSaveCallback;
       if (!armed) {
         overlay.classList.add("hidden");
