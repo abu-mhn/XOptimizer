@@ -74,23 +74,25 @@
       </p>
 
       <!-- Opens the What's New popup below; the href is the no-JS fallback. -->
-      <a class="riseup-news" href="#whats-new" id="riseup-news-link">What's New &middot; v2.6.1</a>
+      <a class="riseup-news" href="#whats-new" id="riseup-news-link">What's New &middot; v2.6.2</a>
     </section>
   </main>
 
   <!-- What's New popup. Bump data-version (and the version in the link
        above) whenever the list changes. -->
-  <div id="whats-new" class="popup-overlay hidden" data-version="v2.6.1"
+  <div id="whats-new" class="popup-overlay hidden" data-version="v2.6.2"
        role="dialog" aria-modal="true" aria-labelledby="whats-new-title">
     <div class="popup-card whats-new-card">
       <h2 class="popup-title" id="whats-new-title">What's New</h2>
-      <p class="whats-new-version">Version <span class="updates-version-num">v2.6.1</span></p>
+      <p class="whats-new-version">Version <span class="updates-version-num">v2.6.2</span></p>
       <ul class="popup-list">
         <li><strong>Deep Sea theme.</strong> New Shark Scale colours: violet, magenta, silver and teal.</li>
         <li><strong>Camera fix.</strong> Live camera no longer shows a black screen on some Android phones.</li>
         <li><strong>Camera status.</strong> Live now says why a camera can&rsquo;t show and reconnects by itself.</li>
         <li><strong>Cancel button.</strong> The &#x2715; on the scoreboard now always shows during a match.</li>
         <li><strong>Laptop fix.</strong> Live and Monitor now show the camera together on a laptop, no black screen.</li>
+        <li><strong>Camera on more networks.</strong> Live camera now works even when Wi-Fi or mobile data blocks it.</li>
+        <li><strong>Faster hosting.</strong> Host a tournament now opens much quicker.</li>
       </ul>
       <div class="popup-actions">
         <button type="button" class="btn" id="whats-new-close">Close</button>
@@ -178,7 +180,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
-  <script src="firebase-config.js?v=c078736e"></script>
+  <script src="firebase-config.js?v=2a852635"></script>
   <!-- The app's own sign-in popup and account code, so Login / Register open
        right here. -->
   <script src="js/profile-cache.js?v=f342d422"></script>

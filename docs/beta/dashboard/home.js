@@ -156,6 +156,15 @@
     if (typeof window.onAuthChange === "function") window.onAuthChange(() => setTimeout(go, 0));
     window.addEventListener("userprofilechange", go);
   }
+  // "Host a tournament" is only shown to a Judge / Developer, so the tap itself
+  // says they may host. Note it for the tournament page, which can then open
+  // Create Tournament as soon as sign-in is restored instead of waiting for
+  // the profile download to confirm the Judge tag again.
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest('a[href="tournament/#host"]');
+    if (!a || !canHost()) return;
+    try { sessionStorage.setItem("xopt:hostIntent", String(Date.now())); } catch (_) {}
+  }, true);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
 })();

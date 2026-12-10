@@ -5065,7 +5065,28 @@ function bindTournamentProfileNames(root) {
 // for the stream (offer), the phone answers.
 // STUN only, no relay server: works on the same Wi-Fi and on most networks,
 // but a strict network (some mobile carriers, venue firewalls) can block it.
-const LIVE_CAM_RTC = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] };
+// STUN finds a direct route; when the network blocks direct (mobile data,
+// strict routers / firewalls — "Camera can't connect on this network") the
+// TURN relay (Metered, workspace revoxriseup) carries the video instead.
+// The browser always tries direct first and only falls back to the relay.
+// Ports 80 / 443 and TCP / TLS variants get through most firewalls.
+const LIVE_CAM_TURN_USER = "ed357775ca50e23751b7e8a1";
+const LIVE_CAM_TURN_PASS = "8uHnLDBAnAFdIGBa";
+const LIVE_CAM_RTC = {
+  iceServers: [
+    { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun.relay.metered.ca:80"] },
+    {
+      urls: [
+        "turn:global.relay.metered.ca:80",
+        "turn:global.relay.metered.ca:80?transport=tcp",
+        "turn:global.relay.metered.ca:443",
+        "turns:global.relay.metered.ca:443?transport=tcp"
+      ],
+      username: LIVE_CAM_TURN_USER,
+      credential: LIVE_CAM_TURN_PASS
+    }
+  ]
+};
 const liveCamRandId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 // Every watcher is its own stream straight from the judge's phone, so its
 // upload is the limit. Past this many, new watchers are told it's full
@@ -13143,25 +13164,49 @@ window.addEventListener("userprofilechange", maybeRunBattleRoyaleSeasonRollover)
   window.addEventListener("hashchange", openHashJoin);
 
   // tournament/#host (the Dashboard's "Host a tournament"): open Create
-  // Tournament straight away. The button only shows once the account's Judge
-  // tag has loaded, so wait for it (up to ~12s).
+  // Tournament straight away. Opens the planner as soon as sign-in is
+  // restored when the Dashboard vouched for the tap (xopt:hostIntent, set
+  // only for a Judge / Developer); otherwise waits for the profile to confirm
+  // the Judge tag. Event-driven, so it fires the moment either lands.
   const openHashHost = () => {
     if (location.hash !== "#host") return;
     history.replaceState(null, "", location.pathname + location.search);
+    let vouched = false;
+    try {
+      const at = Number(sessionStorage.getItem("xopt:hostIntent")) || 0;
+      vouched = Date.now() - at < 60000;
+      sessionStorage.removeItem("xopt:hostIntent");
+    } catch (_) {}
     const started = Date.now();
     showHashLoading("Opening Create Tournament…");
-    const tryOpen = () => {
-      const btn = document.getElementById("swiss-generate");
-      const shown = btn && btn.offsetParent !== null && !btn.disabled;
-      if (shown) { hideHashLoading(); btn.click(); return; }
-      if (Date.now() - started < 12000) setTimeout(tryOpen, 300);
-      else hideHashLoading();
+    let done = false, timer = null, unsub = null;
+    const finish = (user) => {
+      if (done) return;
+      done = true;
+      clearInterval(timer);
+      window.removeEventListener("userprofilechange", tryOpen);
+      try { unsub && unsub(); } catch (_) {}
+      hideHashLoading();
+      if (user) showTournamentPlanner(user);
     };
+    function tryOpen() {
+      if (done) return;
+      const user = typeof window.getCurrentUser === "function" ? window.getCurrentUser() : null;
+      const judge = typeof window.isJudge === "function" && window.isJudge();
+      if (user && user.uid && !user.isAnonymous && (vouched || judge)) { finish(user); return; }
+      if (Date.now() - started > 12000) finish(null);
+    }
+    window.addEventListener("userprofilechange", tryOpen);
+    if (typeof window.onAuthChange === "function") {
+      const u = window.onAuthChange(() => setTimeout(tryOpen, 0));
+      if (typeof u === "function") { if (done) u(); else unsub = u; }
+    }
+    timer = setInterval(tryOpen, 150);
     tryOpen();
   };
   window.addEventListener("hashchange", openHashHost);
-  if (document.readyState === "complete") setTimeout(openHashHost, 0);
-  else window.addEventListener("load", () => setTimeout(openHashHost, 0));
+  // Don't wait for the whole page (every image) to load — only for sign-in.
+  setTimeout(openHashHost, 0);
   if (document.readyState === "complete") setTimeout(openHashJoin, 0);
   else window.addEventListener("load", () => setTimeout(openHashJoin, 0));
   // After the page's own first render (which shows Hosting).
