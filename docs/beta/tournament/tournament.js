@@ -5086,6 +5086,24 @@ function liveCamIceSink(pc) {
   };
 }
 
+// Ask for VP8 video. Every WebRTC browser decodes it in software, whereas
+// H.264 (an iPhone's first choice) goes to the hardware decoder and comes
+// out as a black picture on some Android phones (MediaTek chips, e.g.
+// Infinix). Listing only VP8 leaves the other side no other choice; repair
+// streams (rtx / red / fec) are kept. Falls back to the default if the
+// browser can't set codec preferences.
+function liveCamPreferVp8(transceiver) {
+  try {
+    if (!transceiver || typeof transceiver.setCodecPreferences !== "function") return;
+    const caps = window.RTCRtpReceiver && RTCRtpReceiver.getCapabilities && RTCRtpReceiver.getCapabilities("video");
+    if (!caps || !caps.codecs || !caps.codecs.some(c => /\/vp8$/i.test(c.mimeType))) return;
+    const isMedia = c => !/\/(rtx|red|ulpfec|flexfec-03)$/i.test(c.mimeType);
+    const vp8Only = caps.codecs.filter(c => !isMedia(c) || /\/vp8$/i.test(c.mimeType));
+    try { transceiver.setCodecPreferences(vp8Only); }
+    catch (e) { transceiver.setCodecPreferences(caps.codecs.filter(c => /\/vp8$/i.test(c.mimeType))); }
+  } catch (e) { /* keep the browser default */ }
+}
+
 // ---- phone side (the judge) ----
 let liveCamBroadcast = null; // { code, matchId, sid, stream, camRef, sigRef, peers, off }
 
@@ -5152,7 +5170,11 @@ function liveCamAnswerViewer(b, vid, v) {
   iceRef.on("child_added", onIce);
   pc.__off = () => iceRef.off("child_added", onIce);
   pc.setRemoteDescription({ type: "offer", sdp: v.offer })
-    .then(() => { sink.flush(); return pc.createAnswer(); })
+    .then(() => {
+      sink.flush();
+      pc.getTransceivers().forEach(liveCamPreferVp8);
+      return pc.createAnswer();
+    })
     .then(a => pc.setLocalDescription(a))
     .then(() => { if (liveCamBroadcast === b) return vRef.child("answer").set(pc.localDescription.sdp); })
     .catch(e => { console.warn("Live camera answer failed:", e); liveCamDropPeer(b, vid); });
@@ -5286,9 +5308,9 @@ function liveCamSyncSessions(w) {
 function liveCamOpenSession(w, matchId, sid, tries) {
   const vid = liveCamRandId();
   const pc = new RTCPeerConnection(LIVE_CAM_RTC);
-  pc.addTransceiver("video", { direction: "recvonly" });
+  liveCamPreferVp8(pc.addTransceiver("video", { direction: "recvonly" }));
   const sRef = w.db.ref(`liveCams/${w.code}/signal/${matchId}/${vid}`);
-  const s = { sid, vid, pc, sRef, stream: null, video: null, failed: false, tries, offs: [], retry: null };
+  const s = { sid, vid, pc, sRef, stream: null, video: null, failed: false, tries, offs: [], retry: null, picTimer: null, discTimer: null };
   w.sessions.set(matchId, s);
   const live = () => liveCamWatch === w && w.sessions.get(matchId) === s;
   // Local candidates wait until the offer is written, so the phone sees the
@@ -5300,25 +5322,44 @@ function liveCamOpenSession(w, matchId, sid, tries) {
     if (!e.candidate || !live()) return;
     if (offerSent) sendIce(e.candidate); else pendingIce.push(e.candidate);
   };
-  pc.ontrack = e => {
+  // Try again a couple of times (the phone may have switched network, or
+  // the picture never came), then give up and say why on the screen.
+  const retryOrFail = (noPicture) => {
     if (!live()) return;
-    s.stream = (e.streams && e.streams[0]) || new MediaStream([e.track]);
-    if (typeof updateCallingMonitor === "function") updateCallingMonitor();
-  };
-  pc.onconnectionstatechange = () => {
-    if (!live() || pc.connectionState !== "failed") return;
-    // Try again a couple of times (the phone may have switched network),
-    // then give up and say so on the monitor.
     liveCamCloseSession(w, matchId, true);
     if (tries < 2) {
       s.retry = setTimeout(() => {
         if (liveCamWatch !== w || w.sessions.has(matchId)) return;
         const cam = w.cams[matchId];
         if (cam && cam.sid === sid) liveCamOpenSession(w, matchId, sid, tries + 1);
-      }, 3000);
+      }, 2000);
     } else {
-      w.sessions.set(matchId, { sid, failed: true, offs: [] });
-      if (typeof updateCallingMonitor === "function") updateCallingMonitor();
+      w.sessions.set(matchId, { sid, failed: true, noPicture: !!noPicture, offs: [] });
+    }
+    if (typeof updateCallingMonitor === "function") updateCallingMonitor();
+  };
+  pc.ontrack = e => {
+    if (!live()) return;
+    s.stream = (e.streams && e.streams[0]) || new MediaStream([e.track]);
+    // A track isn't a picture: if no frame has been drawn in 12 s (connection
+    // stuck, or a decoder that outputs nothing), start over.
+    clearTimeout(s.picTimer);
+    s.picTimer = setTimeout(() => {
+      if (live() && !(s.video && s.video.videoWidth > 0)) retryOrFail(pc.connectionState === "connected");
+    }, 12000);
+    if (typeof updateCallingMonitor === "function") updateCallingMonitor();
+  };
+  pc.onconnectionstatechange = () => {
+    if (!live()) return;
+    const st = pc.connectionState;
+    if (st === "failed") { retryOrFail(false); return; }
+    // "disconnected" can recover on its own; if it hasn't in 6 s, reconnect
+    // rather than leave a frozen or black picture up.
+    if (st === "disconnected") {
+      clearTimeout(s.discTimer);
+      s.discTimer = setTimeout(() => { if (live() && pc.connectionState !== "connected") retryOrFail(false); }, 6000);
+    } else if (st === "connected") {
+      clearTimeout(s.discTimer);
     }
   };
   const sink = liveCamIceSink(pc);
@@ -5372,6 +5413,8 @@ function liveCamCloseSession(w, matchId, keepEntry) {
   if (!s) return;
   w.sessions.delete(matchId);
   if (s.retry && !keepEntry) clearTimeout(s.retry);
+  clearTimeout(s.picTimer);
+  clearTimeout(s.discTimer);
   (s.offs || []).forEach(f => { try { f(); } catch (e) {} });
   if (s.pc) { try { s.pc.close(); } catch (e) {} }
   if (s.video) { try { s.video.srcObject = null; s.video.remove(); } catch (e) {} }
@@ -5387,7 +5430,9 @@ function liveCamSlotHtml(matchId) {
   const s = liveCamWatch.sessions.get(matchId);
   const note = s && s.denied ? "Camera blocked &mdash; not allowed to connect (sign-in or database rules)"
     : s && s.full ? "Camera is full &mdash; too many watching right now"
-    : s && s.failed ? "Camera can&rsquo;t connect on this network" : "Connecting camera&hellip;";
+    : s && s.noPicture ? "Connected, but no picture arrived on this device"
+    : s && s.failed ? "Camera can&rsquo;t connect on this network"
+    : s && s.tries > 0 ? "Reconnecting camera&hellip;" : "Connecting camera&hellip;";
   return `<div class="mon-cam" data-cam="${escapeHtml(matchId)}"><span class="mon-cam-note">${note}</span><span class="mon-cam-badge">LIVE</span></div>`;
 }
 
@@ -5409,7 +5454,17 @@ function liveCamAttach(root) {
     }
     if (s.video.srcObject !== s.stream) s.video.srcObject = s.stream;
     slot.insertBefore(s.video, slot.firstChild);
-    slot.classList.add("has-video");
+    // Only call it video once a frame has actually been drawn; until then the
+    // video stays hidden and the "Connecting…" note shows instead of black.
+    if (!s.video.__picHook) {
+      s.video.__picHook = true;
+      const onPic = () => {
+        const p = s.video.parentElement;
+        if (p && s.video.videoWidth > 0) p.classList.add("has-video");
+      };
+      ["loadeddata", "playing", "resize"].forEach(ev => s.video.addEventListener(ev, onPic));
+    }
+    slot.classList.toggle("has-video", s.video.videoWidth > 0);
     const p = s.video.play();
     if (p && p.catch) p.catch(() => {});
   });
@@ -5648,6 +5703,7 @@ body::-webkit-scrollbar{display:none}
 :fullscreen .mon-fs{opacity:.25}
 .mon-cam{position:relative;aspect-ratio:16/9;margin:-1vh 0 2vh;background:#000;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center}
 .mon-cam-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.mon-cam:not(.has-video) .mon-cam-video{opacity:0}
 .mon-cam-note{color:var(--mon-muted, #8b949e);font-size:1.6vw;font-weight:600}
 .mon-cam.has-video .mon-cam-note{display:none}
 .mon-cam-badge{position:absolute;top:1.4vh;left:1vw;z-index:1;display:flex;align-items:center;gap:.5vw;background:#da3633;color:#fff;font-size:1.2vw;font-weight:800;letter-spacing:2px;padding:.5vh .8vw;border-radius:6px}

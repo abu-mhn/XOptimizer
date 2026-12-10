@@ -316,6 +316,7 @@ let scoreboardSaveCallback = null;
     const settle = () => {
       sbOrientGraceUntil = Date.now() + 2500;
       if (typeof window.__sbRelock === "function") window.__sbRelock();
+      if (typeof window.__sbSyncExit === "function") window.__sbSyncExit();
     };
     ctl.start().then(stream => {
       settle();
@@ -1623,7 +1624,18 @@ let scoreboardSaveCallback = null;
         orientationLocked = true;
         exitBtn?.classList.remove("hidden");
       })
-      .catch(() => exitFullscreen()); // refused — undo the fullscreen, tilt still works
+      .catch(() => { exitFullscreen(); syncMobileExit(); }); // refused — undo the fullscreen, tilt still works
+  };
+
+  // Phones: the ✕ (exit without saving) shows whenever a match is loaded on
+  // the board — however the board got sideways (tilted by hand, our lock, or
+  // a lock Android dropped when the camera started). Tilting back to portrait
+  // still works as well. Only showing it after our own lock succeeded left
+  // the board with no Cancel button some of the time.
+  const syncMobileExit = () => {
+    if (!isMobile || !exitBtn) return;
+    const show = !!scoreboardSaveCallback || orientationLocked || portraitOverride;
+    exitBtn.classList.toggle("hidden", !show);
   };
 
   // Hand orientation control back to the phone and drop out of fullscreen.
@@ -1760,6 +1772,7 @@ let scoreboardSaveCallback = null;
         awaitingRotate = true;
         showRotateHint();
       }
+      syncMobileExit();
     } else {
       openScoreboardDesktopModal();
     }
@@ -1867,6 +1880,8 @@ let scoreboardSaveCallback = null;
     return true;
   };
 
+  window.__sbSyncExit = () => syncMobileExit();
+
   // Re-take the landscape lock after the camera starts (see sbOrientGraceUntil).
   window.__sbRelock = () => {
     if (!isMobile || overlay.classList.contains("hidden")) return;
@@ -1905,6 +1920,7 @@ let scoreboardSaveCallback = null;
         overlay.classList.remove("scoreboard-portrait");
         overlay.classList.remove("hidden");
         enterFullscreen();
+        syncMobileExit();
       } else if (portraitOverride) {
         // They chose to score in portrait — leave the board up on a tilt back.
         hideRotateHint();

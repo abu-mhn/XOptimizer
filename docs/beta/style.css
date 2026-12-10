@@ -26725,3 +26725,7 @@ html.hash-opening #form-swiss { visibility: hidden; }
     font-size: 0.8rem;
     line-height: 1.4;
 }
+/* Camera tiles: keep the video invisible (but decoding) until a frame has
+   been drawn, so a stalled stream shows its status note instead of black. */
+.calling-monitor-overlay .mon-cam:not(.has-video) .mon-cam-video,
+.live-watch .mon-cam:not(.has-video) .mon-cam-video { opacity: 0; }
