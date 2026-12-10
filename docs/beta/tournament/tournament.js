@@ -5345,7 +5345,7 @@ function liveCamOpenSession(w, matchId, sid, tries) {
     // stuck, or a decoder that outputs nothing), start over.
     clearTimeout(s.picTimer);
     s.picTimer = setTimeout(() => {
-      if (live() && !(s.video && s.video.videoWidth > 0)) retryOrFail(pc.connectionState === "connected");
+      if (live() && !liveCamHasPicture(s)) retryOrFail(pc.connectionState === "connected");
     }, 12000);
     if (typeof updateCallingMonitor === "function") updateCallingMonitor();
   };
@@ -5417,7 +5417,7 @@ function liveCamCloseSession(w, matchId, keepEntry) {
   clearTimeout(s.discTimer);
   (s.offs || []).forEach(f => { try { f(); } catch (e) {} });
   if (s.pc) { try { s.pc.close(); } catch (e) {} }
-  if (s.video) { try { s.video.srcObject = null; s.video.remove(); } catch (e) {} }
+  Object.values(s.videos || {}).forEach(v => { try { v.srcObject = null; v.remove(); } catch (e) {} });
   if (s.sRef) {
     s.sRef.onDisconnect().cancel().catch(() => {});
     s.sRef.remove().catch(() => {});
@@ -5438,35 +5438,47 @@ function liveCamSlotHtml(matchId) {
 
 // The board is rebuilt with innerHTML on every update, so the video elements
 // are kept here and moved into the new slots (same task, so they keep playing).
-function liveCamAttach(root) {
+//
+// One video per screen (`screen`: "mon" = Calling Monitor, "lw" = Live watch),
+// all fed by the same stream. A single shared element used to be passed back
+// and forth between the screens on every repaint — and when the monitor is a
+// separate window (laptop), each hand-over rebuilt the element in the other
+// window, so the picture restarted on every score update and stayed black.
+function liveCamHasPicture(s) {
+  return Object.values((s && s.videos) || {}).some(v => v.videoWidth > 0);
+}
+
+function liveCamAttach(root, screen) {
   if (!root || !liveCamWatch) return;
+  const key = screen || "mon";
   root.querySelectorAll(".mon-cam[data-cam]").forEach(slot => {
     const s = liveCamWatch.sessions.get(slot.getAttribute("data-cam"));
     if (!s || !s.stream) return;
     const doc = slot.ownerDocument;
-    if (!s.video || s.video.ownerDocument !== doc) {
-      if (s.video) { try { s.video.srcObject = null; } catch (e) {} }
-      const v = doc.createElement("video");
+    s.videos = s.videos || {};
+    let v = s.videos[key];
+    if (!v || v.ownerDocument !== doc) {
+      if (v) { try { v.srcObject = null; v.remove(); } catch (e) {} }
+      v = doc.createElement("video");
       v.muted = true; v.autoplay = true; v.playsInline = true;
       v.setAttribute("playsinline", "");
       v.className = "mon-cam-video";
-      s.video = v;
-    }
-    if (s.video.srcObject !== s.stream) s.video.srcObject = s.stream;
-    slot.insertBefore(s.video, slot.firstChild);
-    // Only call it video once a frame has actually been drawn; until then the
-    // video stays hidden and the "Connecting…" note shows instead of black.
-    if (!s.video.__picHook) {
-      s.video.__picHook = true;
+      // Only call it video once a frame has been drawn; until then it stays
+      // hidden and the "Connecting…" note shows instead of black.
       const onPic = () => {
-        const p = s.video.parentElement;
-        if (p && s.video.videoWidth > 0) p.classList.add("has-video");
+        const p = v.parentElement;
+        if (p && v.videoWidth > 0) p.classList.add("has-video");
       };
-      ["loadeddata", "playing", "resize"].forEach(ev => s.video.addEventListener(ev, onPic));
+      ["loadeddata", "playing", "resize"].forEach(ev => v.addEventListener(ev, onPic));
+      s.videos[key] = v;
     }
-    slot.classList.toggle("has-video", s.video.videoWidth > 0);
-    const p = s.video.play();
-    if (p && p.catch) p.catch(() => {});
+    if (v.srcObject !== s.stream) v.srcObject = s.stream;
+    if (v.parentElement !== slot) slot.insertBefore(v, slot.firstChild);
+    slot.classList.toggle("has-video", v.videoWidth > 0);
+    if (v.paused) {
+      const p = v.play();
+      if (p && p.catch) p.catch(() => {});
+    }
   });
 }
 
@@ -5546,6 +5558,11 @@ function closeLiveWatch() {
   lw.overlay.remove();
   // Only stop a watcher this screen started; the monitor's keeps running.
   if (liveCamWatch && liveCamWatch.want) liveCamWatchStop();
+  // Drop this screen's video elements; the monitor keeps its own.
+  if (liveCamWatch) liveCamWatch.sessions.forEach(s => {
+    const v = s.videos && s.videos.lw;
+    if (v) { try { v.srcObject = null; v.remove(); } catch (e) {} delete s.videos.lw; }
+  });
 }
 
 function liveWatchScore(m) {
@@ -5639,7 +5656,7 @@ function refreshLiveWatch() {
     }
   }
   body.innerHTML = camNote + html;
-  liveCamAttach(body);
+  liveCamAttach(body, "lw");
 }
 
 // ===== Calling Monitor =====
