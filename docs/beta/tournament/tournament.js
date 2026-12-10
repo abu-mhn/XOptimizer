@@ -5251,7 +5251,14 @@ function liveCamWatchBegin(code, want) {
   // Reading needs the co-host flag in place, same as writing.
   swissCoHostUidReady.then(() => {
     if (liveCamWatch !== w) return;
-    camsRef.on("value", onCams, e => console.warn("Live camera list failed:", e));
+    camsRef.on("value", onCams, e => {
+      console.warn("Live camera list failed:", e);
+      // Usually permission: the viewer isn't signed in, or the liveCams rules
+      // on the server are older than this page. Say so on the Live screen.
+      if (liveCamWatch !== w) return;
+      w.error = (e && e.code) || "error";
+      if (typeof updateCallingMonitor === "function") updateCallingMonitor();
+    });
     w.off = () => camsRef.off("value", onCams);
   });
 }
@@ -5315,7 +5322,6 @@ function liveCamOpenSession(w, matchId, sid, tries) {
     }
   };
   const sink = liveCamIceSink(pc);
-  sRef.onDisconnect().remove();
   pc.createOffer()
     .then(o => pc.setLocalDescription(o))
     .then(() => {
@@ -5324,7 +5330,18 @@ function liveCamOpenSession(w, matchId, sid, tries) {
       const me = (typeof firebase !== "undefined" && firebase.auth && firebase.auth().currentUser) || null;
       const req = { sid, offer: pc.localDescription.sdp };
       if (me && me.uid) req.uid = me.uid;
-      return sRef.set(req).then(() => {
+      return sRef.set(req).catch(err => {
+        // Couldn't even ask for the stream (rules / sign-in) — show why.
+        if (live()) {
+          liveCamCloseSession(w, matchId, true);
+          w.sessions.set(matchId, { sid, failed: true, denied: true, offs: [] });
+          if (typeof updateCallingMonitor === "function") updateCallingMonitor();
+        }
+        throw err;
+      }).then(() => {
+        // After the write: a viewer only owns this entry once it exists, so
+        // the rules refuse the disconnect cleanup if it's set up any earlier.
+        sRef.onDisconnect().remove().catch(() => {});
         offerSent = true;
         pendingIce.splice(0).forEach(sendIce);
         const ansRef = sRef.child("answer");
@@ -5368,7 +5385,8 @@ function liveCamCloseSession(w, matchId, keepEntry) {
 function liveCamSlotHtml(matchId) {
   if (!liveCamWatch || !liveCamWatch.cams[matchId]) return "";
   const s = liveCamWatch.sessions.get(matchId);
-  const note = s && s.full ? "Camera is full &mdash; too many watching right now"
+  const note = s && s.denied ? "Camera blocked &mdash; not allowed to connect (sign-in or database rules)"
+    : s && s.full ? "Camera is full &mdash; too many watching right now"
     : s && s.failed ? "Camera can&rsquo;t connect on this network" : "Connecting camera&hellip;";
   return `<div class="mon-cam" data-cam="${escapeHtml(matchId)}"><span class="mon-cam-note">${note}</span><span class="mon-cam-badge">LIVE</span></div>`;
 }
@@ -5498,6 +5516,14 @@ function refreshLiveWatch() {
   const id = lw.matchId;
   if (back) back.hidden = !id;
   if (title) title.textContent = id ? "Watching" : "Live matches";
+  // Why cameras can't show, when we know: no sign-in, or the server refused.
+  const authUser = (typeof firebase !== "undefined" && firebase.auth && firebase.auth().currentUser) || null;
+  const camErr = liveCamWatch && liveCamWatch.error;
+  const camNote = !authUser
+    ? `<div class="lw-warn">Cameras need a sign-in. Sign in (or enable guest sign-in) to watch video &mdash; live scores still work.</div>`
+    : camErr
+    ? `<div class="lw-warn">Cameras unavailable: the server refused access (${escapeHtml(String(camErr))}). The database rules may need deploying. Live scores still work.</div>`
+    : "";
 
   let html;
   if (!id) {
@@ -5557,7 +5583,7 @@ function refreshLiveWatch() {
           }).join("")}</div>` : ""}`;
     }
   }
-  body.innerHTML = html;
+  body.innerHTML = camNote + html;
   liveCamAttach(body);
 }
 
