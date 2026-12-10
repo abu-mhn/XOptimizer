@@ -1904,7 +1904,7 @@ window.themeSetting = initSettingDropdown("setting-theme", "theme", "dark", (val
     : val === "silver" ? "#14171a"
     : val === "bronze" ? "#1a1109"
     : val === "sorcerersupreme" ? "#111214"
-    : val === "deepsea" ? "#04121f"
+    : val === "deepsea" ? "#0e0a28"
     : "#0a4797";
   document.querySelectorAll('img.footer-logo').forEach(img => {
     img.src = (val === "light" || val === "tropical" || val === "love" || val === "forest") ? "assets/icons/revoxNameLight.webp" : "assets/icons/revoxName.webp";

@@ -1258,7 +1258,7 @@ function appendGroupRound(state, groupIndex) {
   }
   if (roundIndex >= getRoundCount(state)) return false;
   const ordered = roundIndex === 0
-    ? shuffleArray(members)
+    ? (state.keepSeatOrder ? members.slice() : shuffleArray(members))
     : computeStandings(members, state.matches, groupIndex, state.pairing === "round-robin").map(r => r.name);
   const matchObjs = pairSwissRound(ordered, state.matches, groupIndex, roundIndex);
   matchObjs.forEach(m => { state.matches[m.id] = m; });
@@ -5067,6 +5067,10 @@ function bindTournamentProfileNames(root) {
 // but a strict network (some mobile carriers, venue firewalls) can block it.
 const LIVE_CAM_RTC = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] };
 const liveCamRandId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+// Every watcher is its own stream straight from the judge's phone, so its
+// upload is the limit. Past this many, new watchers are told it's full
+// (answer "full") and see the live score only.
+const LIVE_CAM_MAX_PEERS = 8;
 
 // Candidates can arrive before the remote description is set; addIceCandidate
 // throws then, so hold them until it is.
@@ -5128,6 +5132,10 @@ function startLiveCam(matchId) {
 
 function liveCamAnswerViewer(b, vid, v) {
   if (liveCamBroadcast !== b || !v || v.sid !== b.sid || typeof v.offer !== "string" || b.peers.has(vid)) return;
+  if (b.peers.size >= LIVE_CAM_MAX_PEERS) {
+    if (v.answer !== "full") b.sigRef.child(vid).child("answer").set("full").catch(() => {});
+    return;
+  }
   const pc = new RTCPeerConnection(LIVE_CAM_RTC);
   b.peers.set(vid, pc);
   const vRef = b.sigRef.child(vid);
@@ -5184,16 +5192,54 @@ function stopLiveCam(matchId) {
   }
 }
 
-// ---- monitor side ----
-let liveCamWatch = null; // { code, cams, sessions: Map(matchId → session), off }
+// ---- monitor / watcher side ----
+// want: null = stream every camera (the Calling Monitor), or a Set of match
+// ids (the Live watch screen streams only the match being watched).
+let liveCamWatch = null; // { code, cams, sessions: Map(matchId → session), want, off }
 
 function liveCamWatchStart() {
   const code = swissEditCode;
-  if (liveCamWatch && liveCamWatch.code === code) return;
+  if (liveCamWatch && liveCamWatch.code === code) {
+    // Already watching for the Live screen — widen it to every camera.
+    if (liveCamWatch.want) { liveCamWatch.want = null; liveCamSyncSessions(liveCamWatch); }
+    return;
+  }
+  if (!swissCanEdit) return;
+  liveCamWatchBegin(code, null);
+}
+
+// Live watch screen (anyone in the room): stream just this match, or none
+// (matchId null) while the list is showing. Reuses the monitor's watcher if
+// one is running, since that already streams everything.
+function liveCamWatchFocus(matchId) {
+  const code = swissEditCode;
+  if (!code) return;
+  const want = new Set(matchId ? [matchId] : []);
+  if (liveCamWatch && liveCamWatch.code === code) {
+    if (liveCamWatch.want) { liveCamWatch.want = want; liveCamSyncSessions(liveCamWatch); }
+    return;
+  }
+  liveCamWatchBegin(code, want);
+}
+
+// The monitor closed: keep only what the Live screen still needs.
+// Runs on every repaint while the monitor is closed, so it must be a no-op
+// once settled (no reconnects).
+function liveCamWatchRelease() {
+  const w = liveCamWatch;
+  if (!w) return;
+  const mid = typeof liveWatchMatchId === "function" ? liveWatchMatchId() : undefined;
+  if (mid === undefined) { liveCamWatchStop(); return; } // Live screen closed too
+  if (w.want) return; // already narrowed to the Live screen
+  w.want = new Set(mid ? [mid] : []);
+  liveCamSyncSessions(w);
+}
+
+function liveCamWatchBegin(code, want) {
   liveCamWatchStop();
   const db = initFirebase();
-  if (!code || !db || !swissCanEdit || typeof RTCPeerConnection !== "function") return;
-  const w = { code, db, cams: {}, sessions: new Map(), off: null };
+  if (!code || !db || typeof RTCPeerConnection !== "function") return;
+  const w = { code, db, cams: {}, sessions: new Map(), want, off: null };
   liveCamWatch = w;
   const camsRef = db.ref(`liveCams/${code}/cams`);
   const onCams = snap => {
@@ -5219,13 +5265,14 @@ function liveCamWatchStop() {
 }
 
 function liveCamSyncSessions(w) {
+  const wanted = id => !w.want || w.want.has(id);
   w.sessions.forEach((s, id) => {
     const cam = w.cams[id];
-    if (!cam || cam.sid !== s.sid) liveCamCloseSession(w, id);
+    if (!cam || cam.sid !== s.sid || !wanted(id)) liveCamCloseSession(w, id);
   });
   Object.keys(w.cams).forEach(id => {
     const cam = w.cams[id];
-    if (cam && cam.sid && !w.sessions.has(id)) liveCamOpenSession(w, id, cam.sid, 0);
+    if (cam && cam.sid && wanted(id) && !w.sessions.has(id)) liveCamOpenSession(w, id, cam.sid, 0);
   });
 }
 
@@ -5273,13 +5320,24 @@ function liveCamOpenSession(w, matchId, sid, tries) {
     .then(o => pc.setLocalDescription(o))
     .then(() => {
       if (!live()) return;
-      return sRef.set({ sid, offer: pc.localDescription.sdp }).then(() => {
+      // uid lets a viewer (not host / co-host) own its request under the rules.
+      const me = (typeof firebase !== "undefined" && firebase.auth && firebase.auth().currentUser) || null;
+      const req = { sid, offer: pc.localDescription.sdp };
+      if (me && me.uid) req.uid = me.uid;
+      return sRef.set(req).then(() => {
         offerSent = true;
         pendingIce.splice(0).forEach(sendIce);
         const ansRef = sRef.child("answer");
         const onAns = snap => {
           const sdp = snap.val();
           if (!sdp || pc.remoteDescription || !live()) return;
+          if (sdp === "full") {
+            // The judge's phone has as many watchers as it can stream to.
+            liveCamCloseSession(w, matchId, true);
+            w.sessions.set(matchId, { sid, failed: true, full: true, offs: [] });
+            if (typeof updateCallingMonitor === "function") updateCallingMonitor();
+            return;
+          }
           pc.setRemoteDescription({ type: "answer", sdp }).then(() => sink.flush()).catch(() => {});
         };
         const iceRef = sRef.child("cIce");
@@ -5310,7 +5368,8 @@ function liveCamCloseSession(w, matchId, keepEntry) {
 function liveCamSlotHtml(matchId) {
   if (!liveCamWatch || !liveCamWatch.cams[matchId]) return "";
   const s = liveCamWatch.sessions.get(matchId);
-  const note = s && s.failed ? "Camera can&rsquo;t connect on this network" : "Connecting camera&hellip;";
+  const note = s && s.full ? "Camera is full &mdash; too many watching right now"
+    : s && s.failed ? "Camera can&rsquo;t connect on this network" : "Connecting camera&hellip;";
   return `<div class="mon-cam" data-cam="${escapeHtml(matchId)}"><span class="mon-cam-note">${note}</span><span class="mon-cam-badge">LIVE</span></div>`;
 }
 
@@ -5336,6 +5395,170 @@ function liveCamAttach(root) {
     const p = s.video.play();
     if (p && p.catch) p.catch(() => {});
   });
+}
+
+// ===== Live watch (everyone in the room) =====
+// The "Live" button opens a list of the matches being played right now; pick
+// one to follow its live score and, when the judge's phone is streaming, its
+// camera. Works for viewers and players, not just the host — the camera
+// stream needs a sign-in (anonymous is fine) under the liveCams rules.
+var liveWatch = null; // { overlay, matchId (null = list), onKey } — var: repaints can run before this line on load
+
+// undefined = the Live screen isn't open; null = open on the list.
+function liveWatchMatchId() { return liveWatch ? liveWatch.matchId : undefined; }
+
+// The camera rules need some sign-in. A viewer who never signed in gets a
+// quiet anonymous one (guest preview keeps the real sign-in underneath).
+function liveWatchEnsureAuth() {
+  try {
+    const auth = (typeof firebase !== "undefined" && firebase.auth) ? firebase.auth() : null;
+    if (!auth || auth.currentUser) return Promise.resolve();
+    if (typeof window.isGuestPreview === "function" && window.isGuestPreview()) return Promise.resolve();
+    if (typeof auth.signInAnonymously !== "function") return Promise.resolve();
+    return auth.signInAnonymously().then(() => {}, () => {});
+  } catch (e) { return Promise.resolve(); }
+}
+
+function openLiveWatch(matchId) {
+  if (!swissEditCode) return;
+  closeLiveWatch();
+  const overlay = document.createElement("div");
+  overlay.className = "popup-overlay live-watch";
+  overlay.innerHTML = `
+    <div class="popup-card lw-card" role="dialog" aria-modal="true" aria-label="Live matches">
+      <div class="lw-head">
+        <button type="button" class="lw-back" aria-label="All live matches" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <h2 class="lw-title">Live matches</h2>
+        <button type="button" class="lw-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="lw-body"></div>
+    </div>`;
+  document.body.appendChild(overlay);
+  const lw = { overlay, matchId: matchId || null, onKey: null };
+  liveWatch = lw;
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay || e.target.closest(".lw-close")) { closeLiveWatch(); return; }
+    if (e.target.closest(".lw-back")) { liveWatchSelect(null); return; }
+    const pick = e.target.closest("[data-lw-match]");
+    if (pick) liveWatchSelect(pick.getAttribute("data-lw-match"));
+  });
+  lw.onKey = (e) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    if (liveWatch && liveWatch.matchId) liveWatchSelect(null); else closeLiveWatch();
+  };
+  document.addEventListener("keydown", lw.onKey);
+  refreshLiveWatch();
+  liveWatchEnsureAuth().then(() => {
+    if (liveWatch !== lw) return;
+    liveCamWatchFocus(lw.matchId);
+    refreshLiveWatch();
+  });
+}
+
+function liveWatchSelect(matchId) {
+  if (!liveWatch) return;
+  liveWatch.matchId = matchId || null;
+  liveCamWatchFocus(liveWatch.matchId);
+  refreshLiveWatch();
+  const body = liveWatch.overlay.querySelector(".lw-card");
+  if (body) body.scrollTop = 0;
+}
+
+function closeLiveWatch() {
+  const lw = liveWatch;
+  if (!lw) return;
+  liveWatch = null;
+  document.removeEventListener("keydown", lw.onKey);
+  lw.overlay.remove();
+  // Only stop a watcher this screen started; the monitor's keeps running.
+  if (liveCamWatch && liveCamWatch.want) liveCamWatchStop();
+}
+
+function liveWatchScore(m) {
+  const done = m.scoreA != null || m.scoreB != null;
+  if (done) return [Number(m.scoreA) || 0, Number(m.scoreB) || 0];
+  return [typeof m.liveA === "number" ? m.liveA : 0, typeof m.liveB === "number" ? m.liveB : 0];
+}
+
+const LW_CAM_ICO = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg>`;
+
+// Repainted with the page (state changes) and on camera changes, via
+// updateCallingMonitor. The video element is kept and moved by liveCamAttach.
+function refreshLiveWatch() {
+  const lw = liveWatch;
+  if (!lw) return;
+  if (!swissEditCode || !document.body.contains(lw.overlay)) { closeLiveWatch(); return; }
+  const state = loadSwiss();
+  const { live } = computeCallingLists(state);
+  const cams = (liveCamWatch && liveCamWatch.cams) || {};
+  const body = lw.overlay.querySelector(".lw-body");
+  const back = lw.overlay.querySelector(".lw-back");
+  const title = lw.overlay.querySelector(".lw-title");
+  const id = lw.matchId;
+  if (back) back.hidden = !id;
+  if (title) title.textContent = id ? "Watching" : "Live matches";
+
+  let html;
+  if (!id) {
+    html = live.length
+      ? `<p class="lw-sub">${live.length} match${live.length === 1 ? "" : "es"} being played now. Tap one to watch.</p>
+         <div class="lw-list">${live.map(m => {
+           const [la, lb] = liveWatchScore(m);
+           return `<button type="button" class="lw-item" data-lw-match="${escapeHtml(m.id)}">
+             <span class="lw-item-top">
+               <span class="lw-live-pill">LIVE</span>
+               ${cams[m.id] ? `<span class="lw-cam-pill">${LW_CAM_ICO}Camera</span>` : ""}
+               <span class="lw-item-ctx">${escapeHtml(callingMatchLabel(state, m))}</span>
+             </span>
+             <span class="lw-item-players">
+               <span class="lw-item-p">${escapeHtml(m.a)}</span>
+               <span class="lw-item-score">${la}<em>–</em>${lb}</span>
+               <span class="lw-item-p lw-item-p-b">${escapeHtml(m.b)}</span>
+             </span>
+           </button>`;
+         }).join("")}</div>`
+      : `<div class="lw-empty">
+           <div class="lw-empty-ico">${LW_CAM_ICO}</div>
+           <div class="lw-empty-title">No match is live right now</div>
+           <p>Matches show up here as soon as a judge starts them.</p>
+         </div>`;
+  } else {
+    const m = (state.matches || {})[id];
+    if (!m || !m.a || !m.b) {
+      html = `<div class="lw-empty"><div class="lw-empty-title">This match isn&rsquo;t available any more</div></div>`;
+    } else {
+      const done = m.scoreA != null || m.scoreB != null;
+      const isLive = !done && m.startedAt != null;
+      const [sa, sb] = liveWatchScore(m);
+      const cam = isLive ? liveCamSlotHtml(id) : "";
+      const media = cam
+        || (isLive ? `<div class="lw-nocam">${LW_CAM_ICO}<span>No camera on this match &mdash; live score only</span></div>` : "");
+      const status = isLive ? `<span class="lw-live-pill">LIVE</span>`
+        : done ? `<span class="lw-status-pill">Finished</span>`
+        : `<span class="lw-status-pill">Not started</span>`;
+      const winA = done && sa > sb, winB = done && sb > sa;
+      const others = live.filter(x => x.id !== id);
+      html = `
+        ${media}
+        <div class="lw-match">
+          <div class="lw-match-top">${status}<span class="lw-item-ctx">${escapeHtml(callingMatchLabel(state, m))}</span></div>
+          <div class="lw-board">
+            <span class="lw-p${winA ? " is-win" : ""}">${escapeHtml(m.a)}</span>
+            <span class="lw-score"><b>${sa}</b><em>–</em><b>${sb}</b></span>
+            <span class="lw-p lw-p-b${winB ? " is-win" : ""}">${escapeHtml(m.b)}</span>
+          </div>
+          ${m.judge && isLive ? `<div class="lw-judge">Judge: <strong>${escapeHtml(m.judge)}</strong></div>` : ""}
+        </div>
+        ${others.length ? `<div class="lw-others"><div class="lw-others-title">Other live matches</div>
+          ${others.map(x => {
+            const [xa, xb] = liveWatchScore(x);
+            return `<button type="button" class="lw-other" data-lw-match="${escapeHtml(x.id)}">${cams[x.id] ? LW_CAM_ICO : `<span class="lw-other-dot"></span>`}<span class="lw-other-p">${escapeHtml(x.a)} <em>vs</em> ${escapeHtml(x.b)}</span><span class="lw-other-s">${xa}–${xb}</span></button>`;
+          }).join("")}</div>` : ""}`;
+    }
+  }
+  body.innerHTML = html;
+  liveCamAttach(body);
 }
 
 // ===== Calling Monitor =====
@@ -5606,10 +5829,12 @@ try {
 } catch (e) {}
 
 function updateCallingMonitor() {
+  // The Live watch screen repaints on the same beat (state + camera changes).
+  if (typeof refreshLiveWatch === "function") refreshLiveWatch();
   if (!callingMonitor || !callingMonitor.isOpen()) {
     callingMonitor = null; callingMonitorWin = null;
     announcedLiveIds = new Set(); prevMonitorVoiceOn = false;
-    liveCamWatchStop();
+    liveCamWatchRelease();
     return;
   }
   let state;
@@ -5667,7 +5892,7 @@ function openCallingMonitorWindow() {
   try { win.moveTo(0, 0); win.resizeTo(w, h); } catch (e) {}
   // Closing the window drops the camera connections right away rather than
   // at the next repaint.
-  try { win.addEventListener("pagehide", () => { if (callingMonitorWin === win) liveCamWatchStop(); }); } catch (e) {}
+  try { win.addEventListener("pagehide", () => { if (callingMonitorWin === win) liveCamWatchRelease(); }); } catch (e) {}
   // Unlock audio + try fullscreen within the click gesture (both need a gesture).
   try { if (typeof win.__prime === "function") win.__prime(); } catch (e) {}
   try { if (typeof win.__goFullscreen === "function") win.__goFullscreen(); } catch (e) {}
@@ -5692,7 +5917,7 @@ function openCallingMonitorOverlay() {
     clearInterval(overlay.__clockTimer);
     overlay.remove();
     callingMonitor = null;
-    liveCamWatchStop();
+    liveCamWatchRelease();
     announcedLiveIds = new Set(); prevMonitorVoiceOn = false;
     try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
   };
@@ -5745,6 +5970,8 @@ function bindSwissToolbarScroll(root) {
 }
 
 function renderSwiss() {
+  // Hold re-renders while a group row is being dragged (see bindArrangeGroupsPanel).
+  if (agDragActive) { agRenderPending = true; return; }
   const view = document.getElementById("swiss-view");
   const setup = document.getElementById("swiss-setup");
   updateCallingMonitor();  // keep any open monitor in step with every render
@@ -5913,6 +6140,13 @@ function renderSwiss() {
         ${showStartKnockoutBtn ? `<button type="button" id="swiss-start-bracket" class="btn">Start Knockout</button>` : ""}
         <div class="swiss-toolbar-actions">
           ${tournamentComplete ? "" : renderSwissShareButton()}
+          ${(() => {
+            // Live — everyone in the room (viewers and players too) can pick a
+            // live match and watch its score / camera.
+            if (tournamentComplete || swissArchiveView || !swissEditCode || !state.matches || !Object.keys(state.matches).length) return "";
+            const liveN = computeCallingLists(state).live.length;
+            return `<button type="button" id="swiss-live-watch" class="btn btn-icon-sm swiss-live-btn${liveN ? " has-live" : ""}" aria-label="Watch live matches" title="Watch a live match"><span class="swiss-live-dot" aria-hidden="true"></span><span class="swiss-toolbar-btn-label">Live${liveN ? ` · ${liveN}` : ""}</span></button>`;
+          })()}
           ${canEdit && !tournamentComplete && !swissArchiveView ? `<button type="button" id="swiss-event-details" class="btn btn-icon-sm" aria-label="Edit event details" title="Date, time, stadium and rule — what Share sends"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-2 .9-2 2v14a2 2 0 002 2h14c1.1 0 2-.9 2-2V6a2 2 0 00-2-2zm0 16H5V10h14v10zM5 8V6h14v2H5z"/></svg><span class="swiss-toolbar-btn-label">Details</span></button>` : ""}
           ${canEdit && !tournamentComplete && state.matches && Object.keys(state.matches).length ? `<button type="button" id="swiss-monitor" class="btn btn-icon-sm swiss-monitor-btn" aria-label="Open calling monitor" title="Open the calling monitor on a second screen / projector"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M20 3H4c-1.1 0-2 .9-2 2v11c0 1.1.9 2 2 2h6l-2 3v1h8v-1l-2-3h6c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 13H4V5h16v11z"/></svg><span class="swiss-toolbar-btn-label">Monitor</span></button>` : ""}
           ${swissIsHost && !tournamentComplete ? renderCoHostsButton() : ""}
@@ -6031,6 +6265,7 @@ function renderSwiss() {
   view.querySelector("#swiss-move-participant")?.addEventListener("click", showMoveParticipantsPopup);
   view.querySelector("#swiss-cohosts")?.addEventListener("click", showCoHostsPopup);
   view.querySelector("#swiss-monitor")?.addEventListener("click", openCallingMonitor);
+  view.querySelector("#swiss-live-watch")?.addEventListener("click", () => openLiveWatch(null));
   view.querySelector("#swiss-edit-name")?.addEventListener("click", showEditTournamentNamePopup);
   bindSwissShareButton(view);
   bindEventDetailsButton(view);
@@ -6610,6 +6845,17 @@ function renderSwissRegisteringMarkup(state) {
   const copyNamesBtnHtml = (canEdit && isTesterAcct && registrants.length)
     ? `<button type="button" id="swiss-reg-copy-names" class="swiss-reg-self swiss-reg-test">Copy Names</button>`
     : "";
+  // Participants | Groups tabs — organisers of a group format can arrange
+  // the groups before Start (see renderArrangeGroupsPanel).
+  const showRegTabs = canArrangeGroups(state);
+  const regTab = showRegTabs && getSwissRegTab() === "groups" ? "groups" : "participants";
+  const groupsArranged = showRegTabs && hasPreGroups(state);
+  const regTabsHtml = showRegTabs
+    ? `<div class="swiss-reg-tabs" role="tablist">
+         <button type="button" role="tab" class="swiss-reg-tab${regTab === "participants" ? " is-active" : ""}" data-regtab="participants" aria-selected="${regTab === "participants"}">Participants<span class="swiss-reg-tab-count">${registrants.length}</span></button>
+         <button type="button" role="tab" class="swiss-reg-tab${regTab === "groups" ? " is-active" : ""}" data-regtab="groups" aria-selected="${regTab === "groups"}">Groups${groupsArranged ? `<span class="swiss-reg-tab-check" title="Groups arranged">✓</span>` : ""}</button>
+       </div>`
+    : "";
   const startBtnHtml = canEdit
     ? `<button type="button" id="swiss-reg-start" class="btn swiss-reg-start" ${enoughRegistrants ? "" : "disabled"}>
          ${enoughRegistrants ? "Start Tournament" : `Need ${minTotal - registrants.length} more`}
@@ -6646,6 +6892,9 @@ function renderSwissRegisteringMarkup(state) {
     </div>
     <section class="swiss-registering">
       <div class="swiss-reg-format">${formatBits.join("")}</div>
+      ${regTabsHtml}
+      ${regTab === "groups" ? `<div class="ag-panel">${renderArrangeGroupsPanel(state)}</div>` : ""}
+      <div class="swiss-reg-pane"${regTab === "groups" ? " hidden" : ""}>
       <div class="swiss-reg-heading-row">
         <div class="swiss-reg-heading-top">
           <h3 class="swiss-reg-heading">Registrants <span class="swiss-reg-count">${capVal != null ? `${registrants.length} / ${capVal}` : registrants.length}</span>${isFull ? `<span class="swiss-reg-full-pill">Full</span>` : ""}</h3>
@@ -6690,6 +6939,7 @@ function renderSwissRegisteringMarkup(state) {
         : ""}
       ${renderDeckCheckBanner(state)}
       <ul class="swiss-reg-list">${registrantRows}<li class="swiss-reg-noresults hidden">No participants match your search.</li></ul>
+      </div>
       <div class="swiss-reg-actions">${startBtnHtml}</div>
     </section>
   `;
@@ -6820,6 +7070,12 @@ function bindSwissRegisteringHandlers(view, state) {
   view.querySelector("#swiss-reg-self")?.addEventListener("click", showSelfRegisterPopup);
   view.querySelector("#swiss-reg-bulk-guests")?.addEventListener("click", showBulkGuestsPopup);
   view.querySelector("#swiss-reg-banned")?.addEventListener("click", showBannedPartsPopup);
+  view.querySelectorAll("[data-regtab]").forEach(btn => btn.addEventListener("click", () => {
+    if (btn.dataset.regtab === getSwissRegTab()) return;
+    setSwissRegTab(btn.dataset.regtab);
+    renderSwiss();
+  }));
+  bindArrangeGroupsPanel(view, state);
   view.querySelector("#swiss-reg-test")?.addEventListener("click", () => {
     const raw = prompt("How many test registrants?", "10");
     if (raw == null) return;
@@ -8036,6 +8292,308 @@ function showBannedPartsPopup() {
   };
 }
 
+// ---- Arrange groups before Start ----
+// state.preGroups holds one list of registrant ids per group, in seat order.
+// Ids (not names) so a rename keeps the player in place. RTDB turns arrays
+// into objects and drops empty ones, so every read goes through this.
+function readPreGroupList(raw, i) {
+  const v = raw && raw[i];
+  let list = [];
+  if (Array.isArray(v)) list = v;
+  else if (v && typeof v === "object") list = Object.keys(v).sort((a, b) => a - b).map(k => v[k]);
+  return list.filter(x => typeof x === "string");
+}
+
+function hasPreGroups(state) {
+  if (!state || !state.preGroups || isElimMode(state.mode)) return false;
+  const gc = getGroupCount(state);
+  for (let i = 0; i < gc; i++) if (readPreGroupList(state.preGroups, i).length) return true;
+  return false;
+}
+
+// Match the saved arrangement against who is registered right now: drop
+// players who left, skip duplicate names, and return everyone not yet placed
+// (late sign-ups, or players from a group that no longer exists).
+function resolvePreGroups(state) {
+  const gc = getGroupCount(state);
+  const regs = listRegistrants(state).filter(r => (r.name || "").trim());
+  const byId = new Map(regs.map(r => [r.id, r]));
+  const used = new Set();
+  const seenNames = new Set();
+  const take = (r) => {
+    if (!r || used.has(r.id)) return null;
+    const k = r.name.trim().toLowerCase();
+    if (seenNames.has(k)) return null;
+    used.add(r.id);
+    seenNames.add(k);
+    return r;
+  };
+  const raw = state && state.preGroups;
+  const groups = Array.from({ length: gc }, (_, i) =>
+    readPreGroupList(raw, i).map(id => take(byId.get(id))).filter(Boolean));
+  const unassigned = regs.map(take).filter(Boolean);
+  return { groups, unassigned };
+}
+
+// Build a running Swiss / round-robin state from groups the organiser fixed.
+// Same shape as generateSwissFromText, but the groups and their order are
+// kept: round 1 pairs seats 1 v 2, 3 v 4 … instead of shuffling.
+function generateSwissFromGroups(groupNames, tournamentName, roundCount, pairing) {
+  const groups = groupNames.map(g => g.slice());
+  const rc = SWISS_ROUND_OPTIONS.includes(Number(roundCount)) ? Number(roundCount) : SWISS_ROUND_COUNT;
+  const state = {
+    groups,
+    matches: {},
+    groupRounds: groups.map(() => 0),
+    mode: "swiss",
+    participants: groups.flat(),
+    tournamentName: (tournamentName || "").trim() || null,
+    roundCount: rc,
+    groupCount: groups.length
+  };
+  if (pairing === "round-robin") state.pairing = "round-robin";
+  state.keepSeatOrder = true;
+  groups.forEach((_, gi) => appendGroupRound(state, gi));
+  delete state.keepSeatOrder;
+  return state;
+}
+
+// Registration page tabs for organisers: Participants | Groups. The Groups
+// tab arranges players into groups before Start (saved as preGroups) —
+// assign automatically, pick a group per player, or drag to reorder / move.
+// `var` (not let): renderSwiss can run before this line during load.
+var swissRegTab;
+function getSwissRegTab() {
+  if (swissRegTab === undefined) {
+    try { swissRegTab = sessionStorage.getItem("swissRegTab") || "participants"; } catch (_) { swissRegTab = "participants"; }
+  }
+  return swissRegTab;
+}
+function setSwissRegTab(tab) {
+  swissRegTab = tab;
+  try { sessionStorage.setItem("swissRegTab", tab); } catch (_) {}
+}
+// A live room update re-renders the page; hold it while a row is mid-drag so
+// the board isn't rebuilt under the finger, then render once the drag ends.
+var agDragActive = false;
+var agRenderPending = false;
+// "Arrange manually" opens an empty board before anything is saved.
+var agManualOpen = false;
+
+function canArrangeGroups(state) {
+  return !!(swissCanEdit && state && isRegisteringPhase(state) && !isElimMode(state.mode));
+}
+
+function arrangeGroupsWork(state) {
+  const resolved = resolvePreGroups(state);
+  const work = resolved.groups.map(g => g.map(r => r.id));
+  work.push(resolved.unassigned.map(r => r.id));
+  return work;
+}
+
+function renderArrangeGroupsPanel(state) {
+  const gc = getGroupCount(state);
+  const UN = gc;
+  const isRR = state.pairing === "round-robin";
+  const perMin = Math.ceil(swissRegistrationMinimum(state) / gc);
+  const arranged = hasPreGroups(state);
+  const regCount = listRegistrants(state).length;
+  const groupsIco = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M6 20v-1a6 6 0 0 1 12 0v1"/><circle cx="5" cy="10" r="2"/><circle cx="19" cy="10" r="2"/><path d="M2 19v-.5A3.5 3.5 0 0 1 5.5 15M22 19v-.5a3.5 3.5 0 0 0-3.5-3.5"/></svg>`;
+  const autoBtn = (cls) => `<button type="button" class="${cls}" data-ag="auto"${regCount < 2 ? " disabled" : ""}>${groupsIco}<span>Assign automatically</span></button>`;
+
+  if (!arranged && !agManualOpen) {
+    return `
+      <div class="ag-empty-state">
+        <div class="ag-empty-ico">${groupsIco}</div>
+        <div class="ag-empty-title">No groups arranged yet</div>
+        <p class="ag-empty-text">Players are placed into ${gc} groups at random when you start. Arrange them here to set the groups yourself.</p>
+        <div class="ag-empty-actions">
+          ${autoBtn("ag-btn")}
+          <button type="button" class="ag-btn ag-btn-primary" data-ag="manual"${regCount < 2 ? " disabled" : ""}><span>+ Arrange manually</span></button>
+        </div>
+      </div>`;
+  }
+
+  const work = arrangeGroupsWork(state);
+  const label = (i) => i === UN ? "Unassigned" : "Group " + swissGroupLetter(i);
+  const nameOf = new Map(listRegistrants(state).map(r => [r.id, r.name || "(unnamed)"]));
+  const board = work.map((ids, gi) => {
+    const short = gi !== UN && ids.length > 0 && ids.length < perMin;
+    const rows = ids.map((id, i) => `
+      <li class="ag-row" data-id="${escapeHtml(id)}">
+        <span class="ag-handle" title="Drag to move" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 8h14M5 12h14M5 16h14"/></svg></span>
+        <span class="ag-num">${gi === UN ? "" : i + 1}</span>
+        <span class="ag-name">${escapeHtml(nameOf.get(id) || "(unnamed)")}</span>
+        <button type="button" class="ag-move" data-id="${escapeHtml(id)}" aria-label="Move ${escapeHtml(nameOf.get(id) || "player")} to another group">${gi === UN ? "—" : swissGroupLetter(gi)}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      </li>`).join("");
+    if (gi === UN && !ids.length) return ""; // nothing left to place
+    return `
+      <section class="ag-group${gi === UN ? " is-unassigned" : ""}">
+        <header class="ag-group-head">
+          <span class="ag-group-name">${label(gi)}${gi === UN ? `<span class="ag-group-sub">placed at random on Start</span>` : ""}</span>
+          <span class="ag-count${short ? " is-short" : ""}" title="${short ? `Needs at least ${perMin}` : ""}">${ids.length}${short ? ` / ${perMin}` : ""}</span>
+        </header>
+        <ul class="ag-list${gi !== UN && !isRR ? " is-paired" : ""}" data-gi="${gi}">${rows || `<li class="ag-empty">Drop players here</li>`}</ul>
+      </section>`;
+  }).join("");
+
+  return `
+    <div class="ag-toolbar">
+      <p class="ag-hint">Pick a group on each player or drag <span aria-hidden="true">☰</span> to move them.${isRR ? "" : " Round 1 pairs 1 v 2, 3 v 4…"} Changes save automatically.</p>
+      <div class="ag-toolbar-btns">
+        ${autoBtn("ag-btn ag-btn-sm")}
+        <button type="button" class="ag-btn ag-btn-sm" data-ag="clear">Clear</button>
+      </div>
+    </div>
+    <div class="ag-board" id="ag-board">${board}</div>`;
+}
+
+function saveArrangeGroups(state, work) {
+  const gc = getGroupCount(state);
+  const groupsOut = work.slice(0, gc);
+  updateRegisteringSetting({ preGroups: groupsOut.some(g => g.length) ? groupsOut : null });
+}
+
+function bindArrangeGroupsPanel(view, state) {
+  const panel = view.querySelector(".ag-panel");
+  if (!panel) return;
+  const gc = getGroupCount(state);
+  const UN = gc;
+
+  panel.addEventListener("click", (e) => {
+    const act = e.target.closest("[data-ag]");
+    if (act && !act.disabled) {
+      const a = act.dataset.ag;
+      if (a === "manual") { agManualOpen = true; renderSwiss(); return; }
+      if (a === "clear") {
+        if (hasPreGroups(state) && !confirm("Clear the arranged groups? Players will be placed at random when you start.")) return;
+        agManualOpen = false;
+        updateRegisteringSetting({ preGroups: null });
+        return;
+      }
+      if (a === "auto") {
+        if (hasPreGroups(state) && !confirm("Replace the current groups with a random draw?")) return;
+        const ids = shuffleArray(arrangeGroupsWork(state).flat());
+        const g = Array.from({ length: gc }, () => []);
+        ids.forEach((id, i) => g[i % gc].push(id));
+        balanceSwissGroups(g);
+        saveArrangeGroups(state, g);
+        return;
+      }
+    }
+    // Pick a group from the open row of choices.
+    const pick = e.target.closest(".ag-pick-btn");
+    if (pick) {
+      const id = pick.dataset.id;
+      const to = Number(pick.dataset.to);
+      const work = arrangeGroupsWork(state).map(list => list.filter(x => x !== id));
+      work[to].push(id);
+      agManualOpen = true;
+      saveArrangeGroups(state, work);
+      return;
+    }
+    // Tap a player's group chip to open / close the row of groups.
+    const chip = e.target.closest(".ag-move");
+    if (!chip) return;
+    const row = chip.closest(".ag-row");
+    const open = row.nextElementSibling && row.nextElementSibling.classList.contains("ag-pick");
+    panel.querySelectorAll(".ag-pick").forEach(el => el.remove());
+    panel.querySelectorAll(".ag-move.is-open").forEach(el => el.classList.remove("is-open"));
+    if (open) return;
+    const id = chip.dataset.id;
+    const cur = arrangeGroupsWork(state).findIndex(list => list.includes(id));
+    const li = document.createElement("li");
+    li.className = "ag-pick";
+    li.innerHTML = `<span class="ag-pick-label">Move to</span>` + Array.from({ length: gc + 1 }, (_, i) =>
+      `<button type="button" class="ag-pick-btn${i === cur ? " is-current" : ""}" data-id="${escapeHtml(id)}" data-to="${i}"${i === cur ? " disabled" : ""}>${i === UN ? "Unassigned" : swissGroupLetter(i)}</button>`).join("");
+    row.after(li);
+    chip.classList.add("is-open");
+  });
+
+  // Drag and drop with pointer events so it works on touch screens too
+  // (HTML5 drag-and-drop doesn't fire on mobile).
+  const board = panel.querySelector("#ag-board");
+  if (!board) return;
+  board.addEventListener("pointerdown", (e) => {
+    const handle = e.target.closest(".ag-handle");
+    if (!handle || (e.pointerType === "mouse" && e.button !== 0)) return;
+    const row = handle.closest(".ag-row");
+    if (!row) return;
+    e.preventDefault();
+    board.querySelectorAll(".ag-pick").forEach(el => el.remove());
+    // A drag left over from before (shouldn't happen) — clear its copy.
+    document.querySelectorAll(".ag-ghost").forEach(el => el.remove());
+    const before0 = JSON.stringify(arrangeGroupsWork(state));
+    const rect = row.getBoundingClientRect();
+    const offY = e.clientY - rect.top;
+    const ghost = row.cloneNode(true);
+    ghost.classList.add("ag-ghost");
+    Object.assign(ghost.style, { left: rect.left + "px", top: rect.top + "px", width: rect.width + "px" });
+    document.body.appendChild(ghost);
+    row.classList.add("is-dragging");
+    agDragActive = true;
+    // Listen on window, not the handle: moving the row in the DOM releases
+    // the handle's pointer capture, after which moves / the release were lost
+    // and the drag got stuck with a floating copy on screen.
+    const pid = e.pointerId;
+    let lastY = e.clientY;
+    let raf = 0;
+    // Scroll the page while the finger sits near the top / bottom. The edges
+    // sit inside the sticky header and the mobile bottom bar so they're reachable.
+    const tick = () => {
+      const h = window.innerHeight;
+      const top = 160;
+      const bottom = h - 120;
+      if (lastY < top) window.scrollBy(0, -Math.min(18, Math.ceil((top - lastY) / 5)));
+      else if (lastY > bottom) window.scrollBy(0, Math.min(18, Math.ceil((lastY - bottom) / 5)));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    const move = (ev) => {
+      if (ev.pointerId !== pid) return;
+      ev.preventDefault();
+      lastY = ev.clientY;
+      ghost.style.top = (ev.clientY - offY) + "px";
+      const el = document.elementFromPoint(ev.clientX, ev.clientY);
+      const list = el && el.closest && el.closest("#ag-board .ag-list");
+      if (!list) return;
+      const rows = Array.from(list.querySelectorAll(".ag-row")).filter(r => r !== row);
+      const target = rows.find(r => {
+        const b = r.getBoundingClientRect();
+        return ev.clientY < b.top + b.height / 2;
+      });
+      if (target) { if (row.nextSibling !== target) list.insertBefore(row, target); }
+      else if (list.lastElementChild !== row) list.appendChild(row);
+    };
+    let ended = false;
+    const end = (ev) => {
+      if (ended || (ev && ev.pointerId !== undefined && ev.pointerId !== pid)) return;
+      ended = true;
+      cancelAnimationFrame(raf);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      window.removeEventListener("blur", end);
+      ghost.remove();
+      row.classList.remove("is-dragging");
+      agDragActive = false;
+      const work = Array.from(board.querySelectorAll(".ag-list"))
+        .map(l => Array.from(l.querySelectorAll(".ag-row")).map(r => r.dataset.id));
+      // The Unassigned list is hidden when empty — keep the bucket in place.
+      while (work.length < gc + 1) work.push([]);
+      const pending = agRenderPending;
+      agRenderPending = false;
+      if (JSON.stringify(work) !== before0) { agManualOpen = true; saveArrangeGroups(state, work); }
+      else if (pending) renderSwiss();
+      else { renderSwiss(); }
+    };
+    window.addEventListener("pointermove", move, { passive: false });
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    window.addEventListener("blur", end);
+  });
+}
+
 // Bulk Guests — the single "add others" path. Pastes a name list (one per
 // line) and creates every entry as a deck-less guest in a single Firebase
 // update. Same audience as Register Myself: hosts / co-hosts and registered
@@ -8662,12 +9220,36 @@ function startRegisteringTournament() {
   // the format about to start (so the host can catch a wrong pick before it's
   // locked in) and the deck problems found above — rather than making the host
   // clear two confirms back to back when decks are also incomplete.
+  // Groups the organiser arranged before Start. Late sign-ups (not placed yet)
+  // fill the smallest groups at random; every group must still meet the
+  // per-group minimum or the draw can't run.
+  let arrangedGroups = null;
+  let lateFill = 0;
+  if (hasPreGroups(state)) {
+    const gc = getGroupCount(state);
+    const { groups, unassigned } = resolvePreGroups(state);
+    arrangedGroups = groups.map(list => list.map(r => r.name.trim()));
+    lateFill = unassigned.length;
+    shuffleArray(unassigned).forEach(r => {
+      let gi = 0;
+      arrangedGroups.forEach((g, i) => { if (g.length < arrangedGroups[gi].length) gi = i; });
+      arrangedGroups[gi].push(r.name.trim());
+    });
+    const perMin = Math.ceil(minTotal / gc);
+    const shortIdx = arrangedGroups.findIndex(g => g.length < perMin);
+    if (shortIdx >= 0) {
+      alert(`Group ${swissGroupLetter(shortIdx)} has ${arrangedGroups[shortIdx].length} player${arrangedGroups[shortIdx].length === 1 ? "" : "s"}. Each group needs at least ${perMin}.\n\nOpen Arrange Groups to fix it.`);
+      return;
+    }
+  }
   const summary = [
     `Format: ${tournamentFormatLabel(state.mode, state.pairing, false, state.topN)}`,
     `Players: ${names.length}`
   ];
   if (!isElimMode(state.mode)) {
-    summary.push(`Groups: ${getGroupCount(state)}`);
+    summary.push(arrangedGroups
+      ? `Groups: ${getGroupCount(state)} (arranged${lateFill ? `, ${lateFill} placed at random` : ""})`
+      : `Groups: ${getGroupCount(state)}`);
     // Round robin's length falls out of the group size once the draw exists,
     // so there's no meaningful number to show yet — only Swiss has a set total.
     if (state.pairing !== "round-robin") summary.push(`Rounds: ${getRoundCount(state)}`);
@@ -8696,6 +9278,8 @@ function startRegisteringTournament() {
     ? generateDoubleElimFromText(namesText, state.tournamentName, state.placementDepth)
     : state.mode === "single-elim"
     ? generateSingleElimFromText(namesText, state.tournamentName, state.placementDepth)
+    : arrangedGroups
+    ? generateSwissFromGroups(arrangedGroups, state.tournamentName, getRoundCount(state), state.pairing)
     : generateSwissFromText(namesText, state.tournamentName, getRoundCount(state), getGroupCount(state), state.pairing);
   if (!generated) return; // generator already alerted
   // Carry forward registrants + metadata; flip phase to running. hostUid must
@@ -8720,6 +9304,8 @@ function startRegisteringTournament() {
     const updates = { phase: "running" };
     ["groups", "matches", "groupRounds", "bracket", "bracketSize", "preFinalRounds", "ranked"]
       .forEach(k => { if (generated[k] !== undefined) updates[k] = generated[k]; });
+    // The arrangement is now the real draw — drop the draft.
+    if (state.preGroups) updates.preGroups = null;
     swissApplyingRemote = true;
     swissRoomRef.update(updates)
       .catch(e => console.warn("Start tournament push failed:", e))
@@ -9651,7 +10237,7 @@ function getPiePaletteForTheme() {
   if (cls.contains("revox-mode"))    return { type: "hue", hueStart: 350, hueRange: 60,  sat: 70, light: 55 };
   // Achievement theme — a yellow-to-amber band matching its accent.
   if (cls.contains("sorcerersupreme-mode")) return { type: "hue", hueStart: 25,  hueRange: 35,  sat: 85, light: 55 };
-  if (cls.contains("deepsea-mode"))  return { type: "hue", hueStart: 175, hueRange: 50,  sat: 70, light: 55 };
+  if (cls.contains("deepsea-mode"))  return { type: "hue", hueStart: 175, hueRange: 160, sat: 68, light: 58 }; // teal → violet → magenta (Shark Scale)
   // Default (Dark) theme — a blue-centered band matching the dark theme's accent
   // (cyan → blue → violet), still wide enough to tell slices apart.
   return                                    { type: "hue", hueStart: 190, hueRange: 140, sat: 62, light: 58 };
@@ -9674,7 +10260,7 @@ function getPieStrokeForTheme() {
   if (cls.contains("revox-mode"))    return "#2a1010";
   // Achievement theme — matches its deep card-bg tone.
   if (cls.contains("sorcerersupreme-mode")) return "#111214";
-  if (cls.contains("deepsea-mode"))  return "#071e2e";
+  if (cls.contains("deepsea-mode"))  return "#1c1442";
   return "#0d1117";
 }
 
