@@ -28,7 +28,42 @@
     }
   };
 
+  // ===== Guest Tester Mode (guest preview) =====
+  // A Tester can see the app the way a guest does without signing out
+  // (Settings -> Guest Tester Mode). While it's on, the app is told nobody is
+  // signed in: getCurrentUser() is null and onAuthChange reports null, so
+  // every page draws its guest view. The real sign-in stays underneath, so
+  // turning it off (the bar at the top of every page) needs no password.
+  // Device-only, and only changes what is shown.
+  const GUEST_PREVIEW_KEY = "xopt:guestPreview";
+  function guestPreviewOn() {
+    try { return localStorage.getItem(GUEST_PREVIEW_KEY) === "1"; } catch (e) { return false; }
+  }
+  window.isGuestPreview = guestPreviewOn;
+  window.setGuestPreview = function setGuestPreview(on) {
+    try {
+      if (on) localStorage.setItem(GUEST_PREVIEW_KEY, "1");
+      else localStorage.removeItem(GUEST_PREVIEW_KEY);
+    } catch (e) {}
+  };
+  function paintGuestPreviewBar() {
+    if (!guestPreviewOn() || document.getElementById("guest-preview-bar")) return;
+    const bar = document.createElement("div");
+    bar.id = "guest-preview-bar";
+    bar.className = "guest-preview-bar";
+    bar.setAttribute("role", "status");
+    bar.innerHTML = '<span>Guest preview</span><button type="button">Exit</button>';
+    bar.querySelector("button").addEventListener("click", () => {
+      window.setGuestPreview(false);
+      location.reload();
+    });
+    document.body.appendChild(bar);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", paintGuestPreviewBar);
+  else paintGuestPreviewBar();
+
   window.getCurrentUser = function getCurrentUser() {
+    if (guestPreviewOn()) return null;
     const a = window.getFirebaseAuth();
     return a ? a.currentUser : null;
   };
@@ -38,7 +73,7 @@
   window.onAuthChange = function onAuthChange(cb) {
     const a = window.getFirebaseAuth();
     if (!a) { cb(null); return () => {}; }
-    return a.onAuthStateChanged(u => { lastUser = u; cb(u); });
+    return a.onAuthStateChanged(u => { lastUser = u; cb(guestPreviewOn() ? null : u); });
   };
 
   window.signInWithEmail = function signInWithEmail(email, password) {
@@ -66,6 +101,7 @@
   window.signOutCurrentUser = function signOutCurrentUser() {
     const a = window.getFirebaseAuth();
     if (!a) return Promise.resolve();
+    window.setGuestPreview(false);
     return a.signOut().then(() => {
       ["xopt:navAvatar", "xopt:navAvatarPos", "xopt:revoxPending", "xopt:moreItems"].forEach(k => {
         try { localStorage.removeItem(k); } catch (e) {}
@@ -94,6 +130,15 @@
   // or rejects if the user cancels. Optional onSignedIn callback fires
   // after a successful sign in / sign up (e.g. resume the gated action).
   window.showSignInPopup = function showSignInPopup(options = {}) {
+    // Guest preview: the account is still signed in underneath, so "signing
+    // in" just means leaving the preview.
+    if (guestPreviewOn()) {
+      if (confirm("You're in Guest preview. Exit it and go back to your account?")) {
+        window.setGuestPreview(false);
+        location.reload();
+      }
+      return Promise.reject(new Error("Guest preview"));
+    }
     return new Promise((resolve, reject) => {
       const popup = document.getElementById("signin-popup");
       if (!popup) { reject(new Error("Sign-in popup missing.")); return; }
@@ -284,6 +329,7 @@
   window.requireSignIn = async function requireSignIn(options = {}) {
     const a = window.getFirebaseAuth();
     if (!a) return Promise.reject(new Error("Auth not configured."));
+    if (guestPreviewOn()) return window.showSignInPopup(options);
     if (a.currentUser) return a.currentUser;
     // Wait briefly for any pending auth restore from localStorage before
     // popping the modal — Firebase fires onAuthStateChanged once at boot.

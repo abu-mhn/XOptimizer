@@ -929,7 +929,12 @@ if ("serviceWorker" in navigator) {
     };
     // An anonymous sign-in (left by joining a tournament as a guest) is not
     // an account: show the guest welcome.
-    const renderFromAuth = (user) => { accountAuthKnown = true; render(user && !user.isAnonymous ? user : null); };
+    // Guest preview (Guest Tester Mode) shows the guest welcome too.
+    const renderFromAuth = (user) => {
+      accountAuthKnown = true;
+      const preview = typeof window.isGuestPreview === "function" && window.isGuestPreview();
+      render(!preview && user && !user.isAnonymous ? user : null);
+    };
 
     // Resolve the current user from whichever source is ready. onAuthChange
     // can miss its first callback on bfcache restore or when auth.js hasn't
@@ -943,7 +948,7 @@ if ("serviceWorker" in navigator) {
           if (u) return u;
         }
         if (typeof firebase !== "undefined" && firebase.auth) {
-          return firebase.auth().currentUser || null;
+          return (typeof window.isGuestPreview === "function" && window.isGuestPreview()) ? null : (firebase.auth().currentUser || null);
         }
       } catch (e) {}
       return null;
@@ -1583,4 +1588,25 @@ if ("serviceWorker" in navigator) {
   window.addEventListener("userprofilechange", paint);
   if (typeof window.onAuthChange === "function") window.onAuthChange(() => setTimeout(paint, 0));
   paint();
+
+  // Guest Tester Mode — shown only to Testers with Tester mode on. Turning it
+  // on goes to the start page as a guest would see it (auth.js does the rest).
+  const gRow = document.getElementById("guest-preview-row");
+  const gBtn = document.getElementById("guest-preview-btn");
+  const gHint = document.getElementById("guest-preview-status");
+  if (gRow && gBtn) {
+    const paintGuest = () => {
+      const show = typeof window.isTester === "function" && window.isTester() && isOn();
+      gRow.classList.toggle("hidden", !show);
+      gHint?.classList.toggle("hidden", !show);
+    };
+    gBtn.addEventListener("click", () => {
+      if (typeof window.setGuestPreview !== "function") return;
+      window.setGuestPreview(true);
+      location.href = "./";
+    });
+    window.addEventListener("userprofilechange", paintGuest);
+    if (typeof window.onAuthChange === "function") window.onAuthChange(() => setTimeout(paintGuest, 0));
+    paintGuest();
+  }
 })();

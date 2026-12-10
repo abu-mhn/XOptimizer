@@ -41,6 +41,8 @@
   // No Firebase (offline, blocked) means "don't know", not "signed out":
   // onAuthChange would report null straight away and bounce a Tester.
   if (typeof window.onAuthChange !== "function") return;
+  // Guest preview (a Tester viewing the app as a guest): stay on this design.
+  if (typeof window.isGuestPreview === "function" && window.isGuestPreview()) return;
   if (typeof window.getFirebaseAuth !== "function" || !window.getFirebaseAuth()) return;
   window.onAuthChange(function (u) {
     if (!u || u.isAnonymous) { settle(false); return; }

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css?v=63e23aae">
+  <link rel="stylesheet" href="style.css?v=b185d18f">
 </head>
 <body class="riseup-body">
   <script>
@@ -74,23 +74,25 @@
       </p>
 
       <!-- Opens the What's New popup below; the href is the no-JS fallback. -->
-      <a class="riseup-news" href="#whats-new" id="riseup-news-link">What's New &middot; v2.2.0</a>
+      <a class="riseup-news" href="#whats-new" id="riseup-news-link">What's New &middot; v2.4.0</a>
     </section>
   </main>
 
   <!-- What's New popup. Bump data-version (and the version in the link
        above) whenever the list changes. -->
-  <div id="whats-new" class="popup-overlay hidden" data-version="v2.2.0"
+  <div id="whats-new" class="popup-overlay hidden" data-version="v2.4.0"
        role="dialog" aria-modal="true" aria-labelledby="whats-new-title">
     <div class="popup-card whats-new-card">
       <h2 class="popup-title" id="whats-new-title">What's New</h2>
-      <p class="whats-new-version">Version <span class="updates-version-num">v2.2.0</span></p>
+      <p class="whats-new-version">Version <span class="updates-version-num">v2.4.0</span></p>
       <ul class="popup-list">
-        <li><strong>Simple share.</strong> Share a short message with just the tournament details and link.</li>
-        <li><strong>Empty score boxes.</strong> Score Match starts empty, so fast typing won't give a wrong score.</li>
-        <li><strong>Edit profile.</strong> Your profile is view-only. Tap Edit profile to change it.</li>
-        <li><strong>Auto close.</strong> Tournaments nobody closed leave Open Tournaments 2 days after the event.</li>
-        <li><strong>Fixes.</strong> Live no longer closes the scoreboard, and long names fit on the phone Monitor.</li>
+        <li><strong>Dashboard is home.</strong> The centre button opens the Dashboard. Guests start there too.</li>
+        <li><strong>Your banner.</strong> Your profile banner shows on the Dashboard. Tap View profile to open it.</li>
+        <li><strong>Quick tournaments.</strong> Tap a tournament or Host a tournament on the Dashboard to open it straight away.</li>
+        <li><strong>Library in the bar.</strong> Library replaces Tournament. Find tournaments from the Dashboard.</li>
+        <li><strong>Loading spinner.</strong> A spinner shows while a page opens.</li>
+        <li><strong>Fairer ranking.</strong> Points go to real accounts only, even if a name was typed a bit differently.</li>
+        <li><strong>Fix.</strong> Players added in round 1 now always get a match.</li>
       </ul>
       <div class="popup-actions">
         <button type="button" class="btn" id="whats-new-close">Close</button>
@@ -182,8 +184,8 @@
   <!-- The app's own sign-in popup and account code, so Login / Register open
        right here. -->
   <script src="js/profile-cache.js?v=f342d422"></script>
-  <script src="js/auth.js?v=5666b6e9"></script>
-  <script src="js/design-gate.js?v=99ab9985"></script>
+  <script src="js/auth.js?v=d91ef17f"></script>
+  <script src="js/design-gate.js?v=3c71281f"></script>
   <script src="js/achievements.js?v=7687b19f"></script>
   <script>
     // "Enter as" routing.
@@ -254,7 +256,9 @@
 
       // A guest who joined a tournament is signed in anonymously behind the
       // scenes — that is still a guest here, not an account.
-      if (auth) auth.onAuthStateChanged(function (u) { render(u && !u.isAnonymous ? u : null); });
+      // Guest preview (Settings -> Guest Tester Mode): show the guest buttons.
+      var preview = typeof window.isGuestPreview === "function" && window.isGuestPreview();
+      if (auth) auth.onAuthStateChanged(function (u) { render(!preview && u && !u.isAnonymous ? u : null); });
 
       function hasAny(tags, names) {
         return names.some(function (n) { return tags.indexOf(n) >= 0; });
@@ -283,10 +287,10 @@
         }
       }
 
-      // Guests start on the Account tab, where they can see what an account
-      // offers and sign in from there later.
+      // Guests start on the Dashboard, the app's home page (it has its own
+      // Sign in card for later).
       document.querySelector('[data-role="guest"]').addEventListener("click", function () {
-        location.href = "account/";
+        location.href = "dashboard/";
       });
       // Players land on Home (the Dashboard page with the welcome card).
       document.querySelector('[data-role="player"]').addEventListener("click", function () {
@@ -320,6 +324,28 @@
       signOutBtn.addEventListener("click", function () {
         if (typeof window.signOutCurrentUser === "function") window.signOutCurrentUser();
         else if (auth) auth.signOut();
+      });
+    })();
+  </script>
+  <script>
+    /* Page loading spinner (same as js/core.js on the other pages). */
+    (function () {
+      function show() {
+        var el = document.getElementById("page-loading");
+        if (!el) {
+          el = document.createElement("div");
+          el.id = "page-loading";
+          el.className = "hash-loading";
+          el.setAttribute("role", "status");
+          el.innerHTML = '<div class="hash-loading-card"><span class="hash-loading-spin" aria-hidden="true"></span><span class="hash-loading-text">Loading…</span></div>';
+          document.body.appendChild(el);
+        }
+        el.classList.remove("hidden");
+      }
+      window.addEventListener("beforeunload", show);
+      window.addEventListener("pageshow", function () {
+        var el = document.getElementById("page-loading");
+        if (el) el.classList.add("hidden");
       });
     })();
   </script>

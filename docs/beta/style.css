@@ -22815,6 +22815,9 @@ body.light-mode .swiss-room-closed-badge {
         transition: transform 0.12s ease;
     }
     .bottom-nav-home.active { border-color: var(--theme-accent, #1f6feb); }
+    /* Tournament's "!" (co-host invite) shows here now that Tournament has no bar button. */
+    .bottom-nav-home { position: relative; }
+    .bottom-nav-home .tab-alert { top: -2px; right: -2px; z-index: 2; }
     .bottom-nav-home:active { transform: scale(0.94); }
     /* The Rise Up emblem fills its artwork edge to edge, so it sits a little
        inside the ring rather than touching it. */
@@ -25817,6 +25820,45 @@ body.dark-mode .host-card { background: #0b0b0b; border-color: #262626; }
 }
 body.dark-mode .home-card { border-color: #262626; background-color: #0b0b0b; }
 .home-who { display: flex; align-items: center; gap: 14px; }
+/* Profile banner across the top of the welcome card; the photo overlaps its
+   bottom edge, like the Profile page. */
+.home-card.has-banner { overflow: hidden; }
+.home-banner {
+    display: block;
+    width: calc(100% + 32px);
+    height: 120px;
+    margin: -16px -16px 0;
+    object-fit: cover;
+    background: #111;
+}
+.home-banner-empty {
+    background:
+        radial-gradient(120% 140% at 85% 0%, color-mix(in srgb, var(--theme-accent, #7ed957) 45%, transparent), transparent 60%),
+        linear-gradient(135deg, color-mix(in srgb, var(--theme-accent, #7ed957) 25%, #0d1117), #0d1117 70%);
+}
+.home-card.has-banner .home-who { margin-top: -46px; align-items: flex-start; }
+.home-card.has-banner .home-avatar { width: 76px; height: 76px; border-width: 4px; }
+/* The name block starts below the banner, so it never sits on the picture. */
+.home-card.has-banner .home-who > div { padding-top: 52px; min-width: 0; }
+/* Banner, photo, name and stats together are one link to the Profile
+   (Profile moved into More on phones). */
+.home-profile-link { display: flex; flex-direction: column; gap: 14px; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.home-profile-link:hover .home-avatar,
+.home-profile-link:focus-visible .home-avatar { filter: brightness(0.9); }
+.home-profile-link:active { opacity: 0.85; }
+/* Says the card is tappable: it opens the Profile. */
+.home-view-profile {
+    display: inline-flex; align-items: center; gap: 4px;
+    margin-top: 6px; padding: 3px 10px;
+    border: 1px solid color-mix(in srgb, var(--theme-accent, #7ed957) 55%, transparent);
+    border-radius: 999px;
+    font-size: 0.72rem; font-weight: 700;
+    color: var(--theme-accent, #7ed957);
+}
+.home-view-profile { line-height: 1; }
+.home-view-profile svg { display: block; width: 11px; height: 11px; flex: 0 0 auto; }
+/* Profile item in the phone More sheet shows the account photo, round. */
+.bottom-sheet-item img.tab-account-avatar { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; display: block; }
 .home-avatar { width: 64px; height: 64px; flex: 0 0 auto; border-radius: 50%; object-fit: cover; border: 2px solid var(--theme-accent, #7ed957); background: #000; }
 .home-kicker { margin: 0; font-size: 0.8rem; opacity: 0.65; }
 .home-name { margin: 0; font-size: 1.35rem; font-weight: 800; line-height: 1.15; word-break: break-word; }
@@ -26304,4 +26346,38 @@ body.light-mode .swiss-group-tab.active {
    this by specificity (two classes, or an id), not by position. */
 .hidden {
     display: none;
+}
+
+/* Loading spinner while a Dashboard shortcut (Open now / Host a tournament)
+   waits for the Tournament page to be ready. */
+.hash-loading { position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.45); }
+.hash-loading.hidden { display: none; }
+/* Opened from a Dashboard shortcut: hide the page underneath completely. */
+.hash-loading.is-solid { background: transparent; }
+html.hash-opening #form-swiss { visibility: hidden; }
+.hash-loading-card { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 20px 26px; border-radius: 14px; background: var(--theme-panel, #161b22); border: 1px solid var(--theme-panel-border, #30363d); color: inherit; font-weight: 600; font-size: 0.9rem; }
+.hash-loading-spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--theme-accent, #58a6ff) 25%, transparent); border-top-color: var(--theme-accent, #58a6ff); animation: hashLoadingSpin 0.8s linear infinite; }
+@keyframes hashLoadingSpin { to { transform: rotate(360deg); } }
+
+/* Loading is just the spinner: no box, no words, no dark backdrop. The text
+   stays in the page for screen readers only. */
+.hash-loading { background: transparent; }
+.hash-loading-card { background: none; border: 0; padding: 0; }
+.hash-loading-text {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+.hash-loading-spin { width: 40px; height: 40px; border-width: 4px; }
+
+/* Guest Tester Mode bar (js/auth.js): on every page while the preview is on. */
+.guest-preview-bar {
+    position: fixed; top: 8px; left: 50%; transform: translateX(-50%);
+    z-index: 9500; display: flex; align-items: center; gap: 10px;
+    padding: 5px 6px 5px 14px; border-radius: 999px;
+    background: #f0b429; color: #1b1300; font-size: 0.78rem; font-weight: 800;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.guest-preview-bar button {
+    border: 0; border-radius: 999px; padding: 4px 12px;
+    background: #1b1300; color: #f0b429; font: inherit; cursor: pointer;
 }

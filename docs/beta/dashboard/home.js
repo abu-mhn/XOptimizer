@@ -28,6 +28,16 @@
     return !!((typeof window.isJudge === "function" && window.isJudge()) ||
       (typeof window.isDeveloper === "function" && window.isDeveloper()));
   }
+  // The account's profile banner (same one as on the Profile page), with the
+  // owner's crop. None set: the card shows a themed strip instead.
+  function bannerHtml() {
+    const p = (typeof window.getCurrentProfile === "function" && window.getCurrentProfile()) || null;
+    const src = p && p.banner;
+    if (!src) return `<div class="home-banner home-banner-empty" aria-hidden="true"></div>`;
+    const pos = (p.bannerPos || "50% 50%").replace(/[^0-9.% ]/g, "");
+    return `<img class="home-banner" src="${esc(src)}" alt="" style="object-position:${esc(pos)}">`;
+  }
+
   function avatarSrc() {
     const img = document.getElementById("account-tab-avatar");
     const src = img && img.getAttribute("src");
@@ -56,7 +66,8 @@
     return `<ul class="home-open-list">${openRooms.slice(0, 3).map(r => {
       const fmt = typeof tournamentFormatLabel === "function" ? tournamentFormatLabel(r.mode, null, true, r.topN) : "";
       const n = r.registrantCount || 0;
-      return `<li><a href="tournament/">
+      // #join= makes the Tournament page open this one's Join popup.
+      return `<li><a href="tournament/#join=${encodeURIComponent(r.editCode || "")}">
         <span class="home-open-name">${esc((r.name || "").trim() || "Untitled tournament")}</span>
         <span class="home-open-meta">${fmt}${fmt ? " · " : ""}${n} registered</span>
       </a></li>`;
@@ -75,22 +86,22 @@
           <h2 class="home-name">Track your rank, record and combos</h2>
           <p class="home-sub">Sign in to see where you stand this season.</p>
           <div class="home-actions is-two">
-            <button type="button" class="btn home-action is-primary" id="home-signin"><span>Sign in</span></button>
+            <a class="btn home-action is-primary" id="home-signin" href="account/"><span>Get started</span></a>
             ${action("tournament/", "find", "Find tournaments")}
           </div>
         </div>
         ${openSection()}`;
-      const b = root.querySelector("#home-signin");
-      if (b) b.addEventListener("click", () => {
-        if (typeof window.showSignInPopup === "function") window.showSignInPopup({ mode: "signin" }).catch(() => {});
-      });
+      // Sign in is a link to the Profile page, which has Create account and
+      // Login for a guest.
       return;
     }
     const name = username() || "Player";
     const s = stats && statsFor === u.uid ? stats : null;
     const tile = (label, value) => `<div class="home-tile"><span>${label}</span><b>${value}</b></div>`;
     root.innerHTML = `
-      <div class="home-card">
+      <div class="home-card has-banner">
+        <a class="home-profile-link" href="account/" aria-label="Open your profile">
+        ${bannerHtml()}
         <div class="home-who">
           <img class="home-avatar" src="${esc(avatarSrc())}" alt="">
           <div>
@@ -99,6 +110,7 @@
             <p class="home-sub">${s
               ? `${s.wins}W – ${s.losses}L · ${s.tournaments} ${s.tournaments === 1 ? "tournament" : "tournaments"}`
               : "Loading your record…"}</p>
+            <span class="home-view-profile">View profile <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>
           </div>
         </div>
         <div class="home-tiles">
@@ -106,10 +118,11 @@
           ${tile("Points", s ? s.points : "—")}
           ${tile("Win rate", s && s.winRate != null ? s.winRate + "%" : "—")}
         </div>
+        </a>
         <div class="home-actions">
           ${action("tournament/", "find", "Find tournaments", true)}
           ${action("tournament/#ranking", "rank", "Leaderboard")}
-          ${canHost() ? action("tournament/", "host", "Host a tournament") : action("tournament/#hosts", "hosts", "Hosts")}
+          ${canHost() ? action("tournament/#host", "host", "Host a tournament") : action("tournament/#hosts", "hosts", "Hosts")}
         </div>
       </div>
       ${openSection()}`;

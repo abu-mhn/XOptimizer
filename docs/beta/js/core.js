@@ -1598,8 +1598,9 @@ function onDomReady(fn) {
 
 // ===== Mobile bottom navigation =====
 // Below 768px the top tab row is hidden (style.css) and this bar takes over:
-// Calculator, Deck, the Revox emblem (straight to Profile), Tournament and
-// More. More opens a sheet with every other tab — Dashboard, Library, Battle
+// Calculator, Deck, the Rise Up emblem (Dashboard, the home page), Tournament
+// and More. More opens a sheet with every other tab — Profile first (with the
+// account photo), then Library, Battle
 // Pass, Buzz Bey, History, Settings, plus whichever role-gated extras
 // (Battle Royale, Friends, Judge...) auth.js has unhidden in the top More
 // menu. The credits footer it replaces lives on the start page instead.
@@ -1610,8 +1611,11 @@ function onDomReady(fn) {
   const tabs = document.querySelector(".mode-tabs");
   if (!tabs) return;
   const topTab = mode => tabs.querySelector(`.tab[data-mode="${mode}"]`);
-  const MAIN = ["calculator", "deck", "swiss"];
-  const SHEET = ["dashboard", "library", "battlepass", "reel", "history", "settings"];
+  // Tournament isn't in the bar: the Dashboard (middle button) leads to it
+  // (Find tournaments, Leaderboard, Host, Open now), so Library takes its place.
+  const MAIN = ["calculator", "deck", "library"];
+  // Profile isn't here: the Dashboard's welcome card opens it.
+  const SHEET = ["battlepass", "reel", "history", "settings"];
   const activeMode = (tabs.querySelector(".tab.active:not(.tab-more-btn)") || {}).dataset?.mode || "";
 
   const nav = document.createElement("nav");
@@ -1665,10 +1669,26 @@ function onDomReady(fn) {
 
   const home = document.createElement("a");
   home.className = "bottom-nav-home";
-  home.href = "account/";
-  home.setAttribute("aria-label", "Profile");
+  // The middle button is home: the Dashboard, always shown as the Rise Up
+  // emblem (a photo here would read as "my profile"). Profile lives in More.
+  home.href = "dashboard/";
+  home.setAttribute("aria-label", "Dashboard");
   home.innerHTML = '<img src="assets/revoxriseup/riseup-icon.webp" alt="">';
-  if (activeMode === "account") { home.classList.add("active"); home.setAttribute("aria-current", "page"); }
+  // The Tournament pages hang off the Dashboard now, so they light it up too.
+  if (activeMode === "dashboard" || activeMode === "swiss") { home.classList.add("active"); home.setAttribute("aria-current", "page"); }
+
+  // The Tournament tab's "!" (e.g. you've been made a co-host) has no bar
+  // button of its own any more, so it shows on the middle button.
+  const tourTab = topTab("swiss");
+  if (tourTab) {
+    const syncTourAlert = () => {
+      home.querySelector(".tab-alert")?.remove();
+      const alert = tourTab.querySelector(".tab-alert");
+      if (alert && !alert.classList.contains("hidden")) home.appendChild(alert.cloneNode(true));
+    };
+    syncTourAlert();
+    new MutationObserver(syncTourAlert).observe(tourTab, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+  }
 
   // Signed in with a profile photo: the button shows the photo instead of the
   // emblem. auth.js already keeps the top row's Profile tab avatar
@@ -1687,12 +1707,13 @@ function onDomReady(fn) {
     homeImg.style.objectPosition = photo ? (pos || "") : "";
     home.classList.toggle("has-photo", photo);
   }
+  const HOME_SHOWS_PHOTO = true; // shows your photo (emblem when none); the button opens the Dashboard
   try {
-    const saved = localStorage.getItem(AVATAR_KEY);
+    const saved = HOME_SHOWS_PHOTO && localStorage.getItem(AVATAR_KEY);
     if (saved) showAvatar(saved, localStorage.getItem(AVATAR_KEY + "Pos"));
   } catch (e) {}
   const tabAvatar = document.getElementById("account-tab-avatar");
-  if (tabAvatar) {
+  if (tabAvatar && HOME_SHOWS_PHOTO) {
     let authKnown = false;
     const syncAvatar = () => {
       const src = tabAvatar.getAttribute("src");
@@ -1724,7 +1745,7 @@ function onDomReady(fn) {
   more.setAttribute("aria-expanded", "false");
   more.innerHTML = '<span class="bottom-nav-more-icon" aria-hidden="true"></span><span class="bottom-nav-label">More</span>';
   // Any page that isn't in the bar proper lights up More instead.
-  if (activeMode && MAIN.indexOf(activeMode) < 0 && activeMode !== "account") more.classList.add("active");
+  if (activeMode && MAIN.indexOf(activeMode) < 0 && activeMode !== "dashboard" && activeMode !== "swiss") more.classList.add("active");
 
   // More carries the same red count as the top row's More button, which
   // tournament.js / friends.js keep as the sum of the menu's badges (Revox
@@ -1740,7 +1761,7 @@ function onDomReady(fn) {
     new MutationObserver(syncMore).observe(topMore, { childList: true, subtree: true, characterData: true });
   }
 
-  nav.append(mainItem("calculator"), mainItem("deck"), home, mainItem("swiss"), more);
+  nav.append(mainItem("calculator"), mainItem("deck"), home, mainItem("library"), more);
 
   // ----- More sheet -----
   const sheet = document.createElement("div");
@@ -1831,4 +1852,46 @@ function onDomReady(fn) {
 
   document.body.append(sheet, nav);
   document.body.classList.add("has-bottom-nav");
+})();
+
+// ===== Page loading spinner =====
+// Tapping anything that loads another page of the app (tabs, bottom bar, More,
+// Dashboard buttons, links) shows a spinner until the next page appears, so
+// a slow connection doesn't look like a dead tap. Same look as the Tournament
+// page's shortcut spinner (.hash-loading in style.css).
+(function setupPageLoadingSpinner() {
+  function show() {
+    let el = document.getElementById("page-loading");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "page-loading";
+      el.className = "hash-loading";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
+      el.innerHTML = '<div class="hash-loading-card"><span class="hash-loading-spin" aria-hidden="true"></span><span class="hash-loading-text">Loading…</span></div>';
+      document.body.appendChild(el);
+    }
+    el.classList.remove("hidden");
+  }
+  function hide() { document.getElementById("page-loading")?.classList.add("hidden"); }
+
+  document.addEventListener("click", (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target.closest && e.target.closest("a[href]");
+    if (!a || a.target && a.target !== "_self" || a.hasAttribute("download")) return;
+    const raw = a.getAttribute("href") || "";
+    if (!raw || raw.charAt(0) === "#" || /^(mailto:|tel:|javascript:)/i.test(raw)) return;
+    let url;
+    try { url = new URL(a.href, location.href); } catch (err) { return; }
+    if (url.origin !== location.origin) return;
+    // Same page, only the #part differs: no page load, no spinner.
+    if (url.pathname === location.pathname && url.search === location.search) return;
+    show();
+  });
+  // Buttons that change page from script (location.href = ...) aren't links;
+  // catch those as the page starts to leave.
+  window.addEventListener("beforeunload", show);
+  // Coming back with the browser's Back button can restore this page from
+  // cache with the spinner still up; clear it.
+  window.addEventListener("pageshow", hide);
 })();

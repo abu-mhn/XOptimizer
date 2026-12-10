@@ -4763,9 +4763,8 @@ function subscribeRankingMedals() {
     const data = snap.val() || {};
     const list = Object.entries(data)
       .map(([key, v]) => ({ name: (v && v.name) || key, points: (v && Number(v.points)) || 0 }))
-      .filter(r => r.points > 0 && !isTestRegistrant(r.name))
-      .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
-    setRankingMedalCache(list);
+      .filter(r => r.points > 0 && !isTestRegistrant(r.name));
+    mergeRankingRowsToAccounts(list).then(setRankingMedalCache).catch(() => {});
   }, () => {});
 }
 
@@ -5009,10 +5008,16 @@ function showProfileByUsername(username, anchorEl) {
   // The card's images are small on screen (56px avatar, 78px-tall banner), so
   // this pulls the cached thumbnails rather than the full-size originals — a
   // hover used to cost up to ~750 KB of database download.
-  const key = subHostKey(username);
-  const lookup = window.ProfileCache
+  // Try the exact name first, then spacing / dash variants, so a leaderboard
+  // entry typed as "RvX Brendan" still opens the "RvX-Brendan" profile.
+  const keys = accountKeyVariants(username);
+  const readCard = (key) => window.ProfileCache
     ? window.ProfileCache.card(key)
     : db.ref("profiles/" + key).once("value").then(snap => snap.val());
+  const tryKey = (i) => i >= keys.length
+    ? Promise.resolve(null)
+    : readCard(keys[i]).then(p => p || tryKey(i + 1)).catch(() => tryKey(i + 1));
+  const lookup = tryKey(0);
   lookup.then(p => {
     if (reqId !== profileDropdownRequestId) return; // superseded by a newer hover/click
     if (!p) return;                                 // no profile → don't open
@@ -5754,6 +5759,9 @@ function renderSwiss() {
     swissScrollPositions[i] = el.scrollLeft;
   });
 
+  // Pair any round-1 player left without a match (see repairRound1Pairings)
+  // before reading the state this render draws.
+  try { repairRound1Pairings(); } catch (e) { console.warn("Round 1 repair failed:", e); }
   const state = loadSwiss();
   // Before any card is drawn: every card asks the same question and the answer
   // costs a walk of the whole match list.
@@ -10560,6 +10568,65 @@ function canAddParticipant(state) {
   return maxRound <= 1; // 1 = only round 1 (index 0) generated
 }
 
+// First free match id `g{gi}-r{round}-m{n}` in this group and round.
+function nextFreeMatchId(s, gi, round) {
+  const used = s.matches || {};
+  let n = 0;
+  while (used[`g${gi}-r${round}-m${n}`]) n++;
+  return `g${gi}-r${round}-m${n}`;
+}
+
+// Safety net for round 1: every player in a group must be in a round-1 match
+// (or hold a bye). A player left without one — e.g. by the old add/remove id
+// clash — is paired here: into an existing bye in their group first, then
+// with each other, and a last odd player gets a bye. Only while a group is
+// still on round 1, and only by the host / co-hosts. Idempotent: does nothing
+// when everyone already has a match. True when something was repaired.
+function repairRound1Pairings() {
+  if (swissEditCode && !swissCanEdit) return false;
+  if (swissApplyingRemote) return false;
+  const s = loadSwiss();
+  if (!s || !Array.isArray(s.groups) || !s.groups.length || !s.matches) return false;
+  if (isRegisteringPhase(s)) return false;
+  const updates = {};
+  let changed = false;
+  s.groups.forEach((members, gi) => {
+    if ((s.groupRounds && s.groupRounds[gi]) !== 1) return; // only while on round 1
+    const r0 = Object.values(s.matches).filter(m => m && m.groupIndex === gi && m.round === 0);
+    if (!r0.length) return; // round not drawn yet — nothing to repair
+    const inMatch = new Set();
+    r0.forEach(m => {
+      if (m.a) inMatch.add(String(m.a).toLowerCase());
+      if (m.b) inMatch.add(String(m.b).toLowerCase());
+    });
+    const missing = (members || []).filter(n => n && !inMatch.has(String(n).toLowerCase()));
+    if (!missing.length) return;
+    changed = true;
+    // Fill an existing bye in this group first.
+    const bye = r0.find(m => m.bye && m.a && m.b == null && m.scoreA == null);
+    if (bye && missing.length) {
+      const who = missing.shift();
+      bye.b = who; bye.bye = false; bye.scoreA = null; bye.scoreB = null;
+      updates[`matches/${bye.id}/b`] = who;
+      updates[`matches/${bye.id}/bye`] = false;
+    }
+    while (missing.length) {
+      const a = missing.shift();
+      const b = missing.length ? missing.shift() : null;
+      const id = nextFreeMatchId(s, gi, 0);
+      const m = { id, groupIndex: gi, round: 0, a, b, scoreA: null, scoreB: null, bye: !b };
+      s.matches[id] = m;
+      updates[`matches/${id}`] = m;
+    }
+  });
+  if (!changed) return false;
+  persistSwiss(s);
+  if (swissRoomRef && swissCanEdit && !swissApplyingRemote) {
+    swissRoomRef.update(updates).catch(e => console.warn("Round 1 repair push failed:", e));
+  }
+  return true;
+}
+
 // Add a participant to a Swiss or round-robin tournament still in round 1, no
 // reset. The newcomer enters round 1 as a free win (a bye) — UNLESS a bye
 // already exists in round 1, in which case they're paired against that bye
@@ -10594,9 +10661,10 @@ function addSwissParticipantRound1(name, deck, opts) {
     for (let i = 1; i < s.groups.length; i++) {
       if (s.groups[i].length < s.groups[target].length) target = i;
     }
-    const idx = Object.values(s.matches || {})
-      .filter(m => m && m.groupIndex === target && m.round === 0).length;
-    const id = `g${target}-r0-m${idx}`;
+    // First unused number, NOT "how many there are": after a removal deletes
+    // a match, the count can equal a number still in use, and the new bye
+    // overwrote that pairing (its players stayed in the group, matchless).
+    const id = nextFreeMatchId(s, target, 0);
     const byeM = { id, groupIndex: target, round: 0, a: name, b: null, scoreA: null, scoreB: null, bye: true };
     s.matches[id] = byeM;
     updates[`matches/${id}`] = byeM;
@@ -12329,9 +12397,88 @@ window.addEventListener("userprofilechange", maybeRunBattleRoyaleSeasonRollover)
   const openHashTab = () => {
     const view = (location.hash || "").slice(1);
     const tab = view && document.querySelector(`.tournament-sub-tab[data-tournament-view="${view}"]`);
-    if (tab && !tab.classList.contains("active")) tab.click();
+    if (!tab || tab.classList.contains("active")) return;
+    // Leaderboard (Dashboard's button): spinner until the ranking has drawn.
+    if (view === "ranking") showHashLoading("Opening leaderboard…");
+    tab.click();
+    if (view === "ranking") {
+      const started = Date.now();
+      const wait = () => {
+        const list = document.getElementById("tournament-ranking-list");
+        const loading = !list || !list.children.length || list.querySelector(".tournament-results-loading");
+        if (!loading || Date.now() - started > 12000) { hideHashLoading(); return; }
+        setTimeout(wait, 200);
+      };
+      setTimeout(wait, 200);
+    }
   };
   window.addEventListener("hashchange", openHashTab);
+
+  // Spinner shown while a Dashboard shortcut waits for its popup to be ready.
+  const showHashLoading = (text) => {
+    let el = document.getElementById("hash-loading");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "hash-loading";
+      el.className = "hash-loading";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
+      el.innerHTML = '<div class="hash-loading-card"><span class="hash-loading-spin" aria-hidden="true"></span><span class="hash-loading-text"></span></div>';
+      document.body.appendChild(el);
+    }
+    el.querySelector(".hash-loading-text").textContent = text || "Loading…";
+    el.classList.remove("hidden");
+  };
+  const hideHashLoading = () => {
+    document.getElementById("hash-loading")?.classList.add("hidden");
+    document.documentElement.classList.remove("hash-opening");
+  };
+
+  // tournament/#join=<code> (from the Dashboard's "Open now" list): once the
+  // Open Tournaments list has drawn, tap that tournament's card, so the Join
+  // popup opens exactly as a tap in the lobby would (private-room code, host
+  // and co-host shortcuts included). Gives up quietly after ~12s, e.g. when
+  // the tournament has since left the lobby.
+  const openHashJoin = () => {
+    const m = /^#join=([^&]+)/.exec(location.hash || "");
+    if (!m) return;
+    const code = decodeURIComponent(m[1]);
+    history.replaceState(null, "", location.pathname + location.search);
+    const started = Date.now();
+    showHashLoading("Opening tournament…");
+    const tryOpen = () => {
+      const card = Array.from(document.querySelectorAll(".swiss-room-card"))
+        .find(c => c.dataset.editCode === code);
+      if (card) { hideHashLoading(); card.click(); return; }
+      if (Date.now() - started < 12000) setTimeout(tryOpen, 300);
+      else hideHashLoading();
+    };
+    tryOpen();
+  };
+  window.addEventListener("hashchange", openHashJoin);
+
+  // tournament/#host (the Dashboard's "Host a tournament"): open Create
+  // Tournament straight away. The button only shows once the account's Judge
+  // tag has loaded, so wait for it (up to ~12s).
+  const openHashHost = () => {
+    if (location.hash !== "#host") return;
+    history.replaceState(null, "", location.pathname + location.search);
+    const started = Date.now();
+    showHashLoading("Opening Create Tournament…");
+    const tryOpen = () => {
+      const btn = document.getElementById("swiss-generate");
+      const shown = btn && btn.offsetParent !== null && !btn.disabled;
+      if (shown) { hideHashLoading(); btn.click(); return; }
+      if (Date.now() - started < 12000) setTimeout(tryOpen, 300);
+      else hideHashLoading();
+    };
+    tryOpen();
+  };
+  window.addEventListener("hashchange", openHashHost);
+  if (document.readyState === "complete") setTimeout(openHashHost, 0);
+  else window.addEventListener("load", () => setTimeout(openHashHost, 0));
+  if (document.readyState === "complete") setTimeout(openHashJoin, 0);
+  else window.addEventListener("load", () => setTimeout(openHashJoin, 0));
   // After the page's own first render (which shows Hosting).
   const formSwiss = document.getElementById("form-swiss");
   if (formSwiss && !formSwiss.classList.contains("hidden") && location.hash) {
@@ -14059,6 +14206,9 @@ function showParticipantModeChoice(room) {
     // the relaxed registrants/$regId rule accepts new isGuest entries with
     // no createdBy during the registering phase.
     const auth = (typeof firebase !== "undefined" && firebase.auth) ? firebase.auth() : null;
+    // Guest preview keeps the Tester's real sign-in underneath; an anonymous
+    // sign-in here would replace it.
+    if (typeof window.isGuestPreview === "function" && window.isGuestPreview()) { openLobbyBulk(); return; }
     if (!auth || typeof auth.signInAnonymously !== "function") { openLobbyBulk(); return; }
     auth.signInAnonymously()
       .then(openLobbyBulk)
@@ -14939,9 +15089,11 @@ function settleRankingIntoBattleRoyale(db, markerRef, prevMarker) {
         points: (v && Number(v.points)) || 0
       }))
       .filter(e => e.points > 0 && !isTestRegistrant(e.name));
+    // Matched loosely (spacing / dashes), the same way points are awarded, so
+    // an entry filed under a typed spelling still credits the real account.
     return Promise.all(scoring.map(e =>
-      db.ref("usernames/" + e.key + "/uid").once("value")
-        .then(s => Object.assign({}, e, { uid: typeof s.val() === "string" ? s.val() : "" }))
+      resolveAccount(e.name)
+        .then(a => Object.assign({}, e, { uid: a.uid || "", name: a.uid ? a.username : e.name }))
         .catch(() => Object.assign({}, e, { uid: "" }))
     )).then(resolved => ({ ranking, resolved }));
   }).then(({ ranking, resolved }) => {
@@ -15146,6 +15298,77 @@ function computeTournamentRankingAwards(state, accountNames) {
   return awards;
 }
 
+// A typed name often differs from the account's username only in spacing or
+// dashes ("RvX Brendan" vs "RvX-Brendan"). These are the usernames/ keys to
+// try for a name, exact spelling first.
+function accountKeyVariants(name) {
+  const base = String(name || "").trim();
+  if (!base) return [];
+  const forms = [
+    base,
+    base.replace(/[\s_]+/g, "-"),
+    base.replace(/[\s-]+/g, "_"),
+    base.replace(/[-_]+/g, " "),
+    base.replace(/[\s_-]+/g, "")
+  ];
+  return Array.from(new Set(forms.map(subHostKey).filter(Boolean)));
+}
+
+// The registered account behind a typed name, trying the variants above in
+// order. Resolves { ok, uid, username }: ok false means a read failed (we
+// don't know), uid "" with ok true means no account has that name.
+// Remembered for the page's life, so the leaderboard can re-ask freely.
+const accountLookupCache = new Map();
+function resolveAccount(name) {
+  const db = initFirebase();
+  const keys = accountKeyVariants(name);
+  if (!db || !keys.length) return Promise.resolve({ ok: !!db, uid: "", username: "" });
+  const ck = keys[0];
+  if (accountLookupCache.has(ck)) return accountLookupCache.get(ck);
+  const tryAt = (i) => {
+    if (i >= keys.length) return Promise.resolve({ ok: true, uid: "", username: "" });
+    return db.ref("usernames/" + keys[i]).once("value").then(snap => {
+      const v = snap.val();
+      if (v && typeof v.uid === "string" && v.uid) {
+        return { ok: true, uid: v.uid, username: (typeof v.username === "string" && v.username.trim()) || String(name).trim() };
+      }
+      return tryAt(i + 1);
+    });
+  };
+  const pr = tryAt(0).catch(() => {
+    accountLookupCache.delete(ck); // a failed read is retried next time
+    return { ok: false, uid: "", username: "" };
+  });
+  accountLookupCache.set(ck, pr);
+  return pr;
+}
+
+// The registered account's exact username for a typed name, or null when no
+// account matches (or on a failed read — never guess).
+function resolveAccountUsername(name) {
+  return resolveAccount(name).then(r => (r.uid ? r.username : null));
+}
+
+// Leaderboard rows filed under each player's real account: an entry stored
+// under a typed spelling ("RvX Brendan") is shown as, and added to, the
+// account it belongs to ("RvX-Brendan"); a name with no account is left off,
+// since it can't earn points. If a lookup fails the row is kept as it is.
+function mergeRankingRowsToAccounts(rows) {
+  return Promise.all((rows || []).map(r => resolveAccount(r.name).then(a => ({ r, a }))))
+    .then(pairs => {
+      const byKey = {};
+      pairs.forEach(({ r, a }) => {
+        if (a.ok && !a.uid) return;                       // no account: drop
+        const name = a.uid ? a.username : r.name;          // unknown: keep as is
+        const k = a.uid ? "uid:" + a.uid : "name:" + rankingKey(r.name);
+        const cur = byKey[k] || (byKey[k] = { name, points: 0 });
+        cur.points += r.points;
+      });
+      return Object.values(byKey).filter(r => r.points > 0)
+        .sort((x, y) => y.points - x.points || x.name.localeCompare(y.name));
+    });
+}
+
 // Which of these names belong to a registered account, as a lowercased Set.
 // Reads the public per-key `usernames/{key}` index — one leaf read per name,
 // and only for the handful of guest entries we actually need to check.
@@ -15178,9 +15401,40 @@ function syncTournamentRankingAwards(state) {
   const guestNames = Object.values(state?.registrants || {})
     .filter(r => r && r.isGuest && typeof r.name === "string")
     .map(r => r.name);
-  fetchRegisteredNameSet(guestNames).then(accountNames => {
+  //
+  // Every awarded name must also BE a registered account, guest flag or not:
+  // a name typed into the bracket / participant list carries no guest flag,
+  // and used to earn points under its typed spelling ("RvX Brendan") while
+  // the real account ("RvX-Brendan") got nothing and the leaderboard entry
+  // opened no profile. Names are matched loosely (spacing / dashes) and the
+  // points go under the account's exact username. No account, no points.
+  const typed = Array.from(new Set(Object.values(state?.registrants || {})
+    .map(r => r && typeof r.name === "string" ? r.name.trim() : "")
+    .concat(guestNames.map(n => String(n).trim()))
+    .filter(Boolean)));
+  Promise.all(typed.map(n => resolveAccountUsername(n).then(u => [n, u]))).then(pairs => {
+    const accountOf = new Map(pairs.filter(([, u]) => u).map(([n, u]) => [n.toLowerCase(), u]));
+    const accountNames = new Set(accountOf.keys());
     const awards = computeTournamentRankingAwards(state, accountNames);
-    Object.entries(awards).forEach(([name, points]) => awardPlayerIfNew(name, points));
+    const names = Object.keys(awards);
+    // Names in the bracket that aren't registrants (typed straight into the
+    // participant list) still need resolving.
+    const missing = names.filter(n => !accountOf.has(n.trim().toLowerCase()));
+    return Promise.all(missing.map(n => resolveAccountUsername(n).then(u => {
+      if (u) accountOf.set(n.trim().toLowerCase(), u);
+    }))).then(() => {
+      names.forEach(name => {
+        const account = accountOf.get(name.trim().toLowerCase());
+        if (!account) return;
+        const typedKey = rankingKey(name);
+        if (typedKey === rankingKey(account)) { awardPlayerIfNew(account, awards[name]); return; }
+        // A tournament finished before this fix already awarded the typed
+        // spelling. Don't award the same placing again under the account name.
+        swissRoomRef.child("awarded/players/" + typedKey).once("value").then(snap => {
+          if (snap.val() == null) awardPlayerIfNew(account, awards[name]);
+        }).catch(() => {});
+      });
+    });
   }).catch(e => console.warn("Ranking award lookup failed:", e));
   // Any participant whose account is tagged "Revox Member" or "Revox Admin"
   // (looked up via the public `revoxAccounts` index — see auth.js
@@ -15485,12 +15739,13 @@ function loadSeasonRanking() {
     const data = snap.val() || {};
     const list = Object.entries(data)
       .map(([key, v]) => ({ name: (v && v.name) || key, points: (v && Number(v.points)) || 0 }))
-      .filter(r => r.points > 0 && !isTestRegistrant(r.name))
-      .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
-    // Seed the medal cache so profile cards can show Gold / Silver /
-    // Bronze Player tags for the current top 3.
-    setRankingMedalCache(list);
-    return list;
+      .filter(r => r.points > 0 && !isTestRegistrant(r.name));
+    return mergeRankingRowsToAccounts(list).then(merged => {
+      // Seed the medal cache so profile cards can show Gold / Silver /
+      // Bronze Player tags for the current top 3.
+      setRankingMedalCache(merged);
+      return merged;
+    });
   });
 }
 
@@ -15521,8 +15776,7 @@ function loadMonthlyRanking() {
           cur.points += pts;
         });
       });
-      return Object.values(totals).filter(r => r.points > 0)
-        .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
+      return mergeRankingRowsToAccounts(Object.values(totals).filter(r => r.points > 0));
     });
   });
 }
