@@ -701,17 +701,21 @@
           <span class="fr-chat-e2ee" title="Encrypted — unlocks automatically on your signed-in devices">🔒</span>
         </div>
         <div class="fr-chat-messages" id="fr-chat-messages">${rows || `<p class="fr-empty">No messages yet — say hi!</p>`}</div>
-        <div class="fr-chat-input">
-          <input type="text" id="fr-msg-input" class="fr-msg-input" placeholder="Message…" autocomplete="off" maxlength="1000">
-          <button type="button" id="fr-send" class="fr-btn fr-btn-send">Send</button>
-        </div>
+        <form class="fr-chat-input" id="fr-chat-form" autocomplete="off" novalidate>
+          <input type="text" id="fr-msg-input" name="fr-message" class="fr-msg-input" placeholder="Message…" autocomplete="off" enterkeyhint="send" data-1p-ignore data-lpignore="true" maxlength="1000">
+          <button type="submit" id="fr-send" class="fr-btn fr-btn-send">Send</button>
+        </form>
       </div>`;
     const list = root.querySelector("#fr-chat-messages");
     if (list) list.scrollTop = list.scrollHeight;
     const input = root.querySelector("#fr-msg-input");
     const doSend = () => { if (input && input.value.trim()) { sendMessage(input.value); input.value = ""; input.focus(); } };
-    root.querySelector("#fr-send")?.addEventListener("click", doSend);
-    input?.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); doSend(); } });
+    // The box sits in its own <form>: the sign-in popup's fields on every page
+    // aren't in a form, so Chrome lumped them together with this box, took it
+    // for a username field and popped its "sign in with your email" sheet when
+    // typing a message. A separate form with no password field isn't a login.
+    // Send (button or Enter) submits the form; never let it navigate.
+    root.querySelector("#fr-chat-form")?.addEventListener("submit", e => { e.preventDefault(); doSend(); });
     root.querySelector("#fr-back")?.addEventListener("click", closeChat);
     hydrateFriendAvatars(root);
     wireProfileTriggers(root);
