@@ -3039,3 +3039,28 @@
     window.onAuthChange(() => { authKnown = true; sync(); });
   })();
 })();
+
+// Keep Chrome's password manager on the sign-in popup only. The popup's
+// fields sit loose on every page (no <form>), so Chrome grouped them with
+// every other loose text box on the page — a chat message, a search box —
+// took that box for the username and popped "Use saved password?" while the
+// user was typing something else. Wrapping the popup's contents in their own
+// form scopes the login to the popup. The buttons are type="button", so the
+// form never submits; Enter is handled by auth.js as before.
+(function scopeSignInFields() {
+  const wrap = () => {
+    const pw = document.getElementById("signin-password");
+    if (!pw || pw.closest("form")) return;
+    const card = pw.closest(".popup-card");
+    if (!card) return;
+    const form = document.createElement("form");
+    form.className = "signin-form-scope";
+    form.setAttribute("novalidate", "");
+    form.style.display = "contents";
+    form.addEventListener("submit", e => e.preventDefault());
+    while (card.firstChild) form.appendChild(card.firstChild);
+    card.appendChild(form);
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wrap);
+  else wrap();
+})();
