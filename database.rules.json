@@ -91,6 +91,24 @@
         "awarded": {
           ".write": "auth != null && (root.child('swissRooms').child($code).child('hostUid').val() === auth.uid || root.child('swissRooms').child($code).child('coHostUids').child(auth.uid).val() === true)"
         },
+        "scoreLog": {
+          "$entry": {
+            ".write": "auth != null && !data.exists() && (root.child('swissRooms').child($code).child('hostUid').val() === auth.uid || root.child('swissRooms').child($code).child('coHostUids').child(auth.uid).val() === true)",
+            ".validate": "newData.hasChildren(['m', 'sa', 'sb', 'by', 'uid', 'at'])",
+            "m":   { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 64" },
+            "a":   { ".validate": "newData.isString() && newData.val().length <= 60" },
+            "b":   { ".validate": "newData.isString() && newData.val().length <= 60" },
+            "sa":  { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" },
+            "sb":  { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" },
+            "pa":  { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" },
+            "pb":  { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" },
+            "by":  { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+            "via": { ".validate": "newData.isString() && (newData.val() === 'scoreboard' || newData.val() === 'manual')" },
+            "uid": { ".validate": "newData.isString() && (data.exists() ? newData.val() === data.val() : newData.val() === auth.uid)" },
+            "at":  { ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() : newData.val() === now)" },
+            "$other": { ".validate": false }
+          }
+        },
 
         "bannedParts": {
           ".write": "auth != null && root.child('swissRooms').child($code).child('hostUid').val() === auth.uid",

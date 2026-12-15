@@ -387,6 +387,7 @@ Settings
 - Side panel picker (Normal / Tier): what the desktop side panel shows — Normal keeps the combo / stat carousel and Best Parts, Tier gives the whole panel to the Most Played tier list. Desktop-only in effect; below 1200px there is no panel and the setting does nothing. The Dashboard tab itself always shows everything, since the setting is about the strip of screen the other tabs lend it
 - Account: sign up / sign in with username or email + password, forgot-password reset, sign out
 - Match Alerts: per-device toggle for tournament match-start notifications — shows the current state (unsupported on this browser / blocked by browser / off / on) with a single button to turn alerts on (prompts for Notification permission) or mute them. Works alongside the in-app toast: muting only silences the system-level OS notification
+- Tournament Pop-ups: per-device switch for the in-app tournament pop-ups (match started / you're up, win or loss result, deck changes); system notifications follow Match Alerts
 - Show Features (this list)
 
 Other
@@ -596,6 +597,36 @@ if ("serviceWorker" in navigator) {
     paint();
   });
 
+  paint();
+})();
+
+// ===== Settings → Tournament Pop-ups toggle =====
+// The in-app cards a tournament shows: "Match started" / "You're up!", the
+// win/lose result and a player's deck change. Per device, in
+// localStorage.tournamentToastsOff ("1" = off). Match Alerts (above) is the
+// separate switch for system notifications.
+(function initTournamentToastSetting() {
+  const btn = document.getElementById("tournament-toast-btn");
+  const status = document.getElementById("tournament-toast-status");
+  if (!btn || !status) return; // not the settings page
+  const KEY = "tournamentToastsOff";
+  const isOff = () => { try { return localStorage.getItem(KEY) === "1"; } catch (e) { return false; } };
+  function paint() {
+    if (isOff()) {
+      status.textContent = "Off — no pop-ups on this device when a match starts, finishes or a player changes deck.";
+      btn.textContent = "Turn on";
+    } else {
+      status.textContent = "On — a pop-up shows when a match starts, when your match finishes, and when a player changes deck.";
+      btn.textContent = "Turn off";
+    }
+  }
+  btn.addEventListener("click", () => {
+    try {
+      if (isOff()) localStorage.removeItem(KEY);
+      else localStorage.setItem(KEY, "1");
+    } catch (e) {}
+    paint();
+  });
   paint();
 })();
 

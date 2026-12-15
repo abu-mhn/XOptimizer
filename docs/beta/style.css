@@ -26729,3 +26729,34 @@ html.hash-opening #form-swiss { visibility: hidden; }
    been drawn, so a stalled stream shows its status note instead of black. */
 .calling-monitor-overlay .mon-cam:not(.has-video) .mon-cam-video,
 .live-watch .mon-cam:not(.has-video) .mon-cam-video { opacity: 0; }
+
+/* ===== Score log ===== */
+.score-log .slog-card { max-width: min(560px, 100%); padding-top: 12px; display: flex; flex-direction: column; max-height: 88vh; }
+.slog-sub { margin: -4px 0 10px; color: #8b949e; font-size: 0.82rem; }
+.slog-body { overflow-y: auto; min-height: 0; margin: 0 -4px; padding: 0 4px; }
+.slog-empty { color: #8b949e; font-size: 0.88rem; text-align: center; padding: 18px 8px; margin: 0; }
+.slog-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.slog-row {
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid #30363d;
+    background: rgba(110, 118, 129, 0.08);
+    display: grid; gap: 6px;
+    min-width: 0;
+}
+.slog-row.is-edit { border-color: color-mix(in srgb, #d29922 55%, #30363d); }
+.slog-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; font-size: 0.75rem; color: #8b949e; }
+.slog-time { font-variant-numeric: tabular-nums; }
+.slog-where { font-weight: 700; color: var(--theme-accent, #58a6ff); }
+.slog-score { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; }
+.slog-name { color: #e6edf3; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slog-name-b { text-align: right; }
+.slog-num { color: #e6edf3; font-weight: 800; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.slog-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 0.75rem; color: #8b949e; }
+.slog-by b { color: #c9d1d9; font-weight: 700; }
+.slog-tag {
+    padding: 1px 8px; border-radius: 999px;
+    font-weight: 700; font-size: 0.7rem;
+    color: #3fb950; background: rgba(63, 185, 80, 0.14);
+}
+.slog-tag-edit { color: #d29922; background: rgba(210, 153, 34, 0.16); }

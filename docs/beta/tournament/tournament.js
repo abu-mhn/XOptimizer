@@ -193,6 +193,13 @@ function stripRoomMetadata(remote) {
 // mid-tournament. Re-attach all three from the last remote snapshot.
 function swissRoomPayload(state) {
   const payload = { ...state };
+  // Device-only score-log entries (scored before there was a room) carry no
+  // uid / server time, which the rules require — leave them out, or the whole
+  // room write is refused.
+  if (payload.scoreLog) {
+    const kept = Object.entries(payload.scoreLog).filter(([, e]) => e && e.uid);
+    payload.scoreLog = kept.length ? Object.fromEntries(kept) : null;
+  }
   if (swissViewCode) payload.viewCode = swissViewCode;
   if (swissRoomMeta && swissRoomMeta.subHosts) payload.subHosts = swissRoomMeta.subHosts;
   if (swissRoomMeta && swissRoomMeta.coHostUids) payload.coHostUids = swissRoomMeta.coHostUids;
@@ -463,7 +470,8 @@ function connectSwissRoom(editCode, viewCode, asHost, canEdit, roleHint) {
       const local = loadSwiss();
       if (isPopulatedLocal(local) && swissViewCode) {
         swissApplyingRemote = true;
-        const payload = { ...local, viewCode: swissViewCode };
+        // No device-only score-log entries — the rules need a uid on each.
+        const payload = { ...local, scoreLog: null, viewCode: swissViewCode };
         swissRoomRef.set(payload)
           .then(() => db.ref("swissViewCodes/" + swissViewCode).set(editCode))
           .then(() => {
@@ -2206,7 +2214,7 @@ function endSwissMatchLive(matchId) {
 // generation, knockout build, bracket propagation, bye auto-advance and the
 // win-rate bump. Shared by the live scoreboard and the judge's manual score
 // entry so both paths leave an identical tournament state behind.
-function commitSwissMatchScore(matchId, scoreA, scoreB, isEdit) {
+function commitSwissMatchScore(matchId, scoreA, scoreB, isEdit, source) {
   // Only release the live slot if THIS match held it — scoring a different
   // match by hand must not drop a match this device is live on.
   if (swissLiveMatchId === matchId) swissLiveMatchId = null;
@@ -2215,6 +2223,7 @@ function commitSwissMatchScore(matchId, scoreA, scoreB, isEdit) {
   const s = loadSwiss();
   const stored = s.matches[matchId];
   if (!stored) return;
+  const prevA = stored.scoreA, prevB = stored.scoreB;
   stored.scoreA = scoreA;
   stored.scoreB = scoreB;
   stored.startedAt = null;
@@ -2318,7 +2327,148 @@ function commitSwissMatchScore(matchId, scoreA, scoreB, isEdit) {
 
   persistSwiss(s);
   pushSwissMatchUpdate(matchId, stored, s, newMatchIds, extraUpdates);
+  logSwissScore(matchId, stored, prevA, prevB, source);
   renderSwiss();
+}
+
+// ===== Score log =====
+//
+// Every saved score is appended to scoreLog/{key}: which match, the players,
+// the score, the score it replaced (for a change), who saved it, how, and
+// when. In a room the time is the server's clock and the uid is checked by
+// the database rules, so neither can be faked from a device.
+//
+// Written separately from the score itself on purpose: if the log write is
+// refused (say the rules haven't been deployed yet), the score still saves.
+var scoreLogSeq = 0;
+function logSwissScore(matchId, match, prevA, prevB, source) {
+  if (swissApplyingRemote || swissArchiveView || !match) return;
+  const inRoom = !!swissRoomRef;
+  if (inRoom && !swissCanEdit) return;
+  const user = (typeof window.getCurrentUser === "function") ? window.getCurrentUser() : null;
+  const by = String((window.getCurrentUsername && window.getCurrentUsername()) || "").slice(0, 40)
+    || (user && !user.isAnonymous ? "Signed-in user" : "Guest");
+  const entry = {
+    m: String(matchId).slice(0, 64),
+    a: String(match.a || "").slice(0, 60),
+    b: String(match.b || "").slice(0, 60),
+    sa: Number(match.scoreA) || 0,
+    sb: Number(match.scoreB) || 0,
+    by,
+    via: source === "manual" ? "manual" : "scoreboard"
+  };
+  if (prevA != null && prevB != null) { entry.pa = Number(prevA) || 0; entry.pb = Number(prevB) || 0; }
+  const key = inRoom
+    ? swissRoomRef.child("scoreLog").push().key
+    : Date.now().toString(36) + (++scoreLogSeq).toString(36).padStart(4, "0");
+
+  // A tournament with no room keeps its log on this device only.
+  if (!inRoom) {
+    const s = loadSwiss();
+    s.scoreLog = s.scoreLog || {};
+    s.scoreLog[key] = Object.assign({}, entry, { at: Date.now() });
+    persistSwiss(s);
+    return;
+  }
+  // In a room the entry arrives through the room listener (Firebase echoes a
+  // local write at once). No local copy: a device-clock "at" in local state
+  // would differ from the server's and fail validation on a whole-room save.
+  if (!user || !user.uid) return;
+  const remote = Object.assign({}, entry, {
+    uid: user.uid,
+    at: firebase.database.ServerValue.TIMESTAMP
+  });
+  swissCoHostUidReady
+    .then(() => swissRoomRef.child("scoreLog/" + key).set(remote))
+    .catch(e => console.warn("Score log write failed:", e && e.message));
+}
+
+function scoreLogEntries(state) {
+  const log = (state && state.scoreLog) || {};
+  return Object.keys(log)
+    .map(k => Object.assign({ key: k }, log[k]))
+    .filter(e => e && e.m)
+    .sort((x, y) => (Number(y.at) || 0) - (Number(x.at) || 0) || (y.key < x.key ? -1 : 1));
+}
+
+function formatScoreLogTime(at) {
+  const d = new Date(Number(at));
+  if (isNaN(d.getTime())) return "";
+  const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+  const date = d.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
+  return `${date}, ${time}`;
+}
+
+function renderScoreLogBody(state) {
+  const entries = scoreLogEntries(state);
+  if (!entries.length) {
+    return `<p class="slog-empty">No scores saved yet. Each score — and any change to it — will be listed here with who saved it and when.</p>`;
+  }
+  return `<ol class="slog-list">${entries.map(e => {
+    const m = state.matches && state.matches[e.m];
+    const where = m ? matchWhereLabel(m) : "";
+    const changed = e.pa != null && e.pb != null;
+    const unchanged = changed && e.pa === e.sa && e.pb === e.sb;
+    const tag = changed
+      ? `<span class="slog-tag slog-tag-edit">${unchanged ? "Re-saved" : `Changed from ${e.pa}–${e.pb}`}</span>`
+      : `<span class="slog-tag">Entered</span>`;
+    return `<li class="slog-row${changed ? " is-edit" : ""}">
+      <div class="slog-meta">
+        <span class="slog-time">${escapeHtml(formatScoreLogTime(e.at))}</span>
+        ${where ? `<span class="slog-where">${escapeHtml(where)}</span>` : ""}
+      </div>
+      <div class="slog-score">
+        <span class="slog-name">${escapeHtml(e.a || "?")}</span>
+        <span class="slog-num">${Number(e.sa) || 0} – ${Number(e.sb) || 0}</span>
+        <span class="slog-name slog-name-b">${escapeHtml(e.b || "?")}</span>
+      </div>
+      <div class="slog-foot">
+        ${tag}
+        <span class="slog-by">by <b>${escapeHtml(e.by || "Unknown")}</b> · ${e.via === "manual" ? "Score Match" : "Scoreboard"}</span>
+      </div>
+    </li>`;
+  }).join("")}</ol>`;
+}
+
+var scoreLogPopup = null;
+
+function openScoreLog() {
+  closeScoreLog();
+  const overlay = document.createElement("div");
+  overlay.className = "popup-overlay score-log";
+  overlay.innerHTML = `
+    <div class="popup-card slog-card" role="dialog" aria-modal="true" aria-label="Score log">
+      <div class="lw-head">
+        <h2 class="lw-title">Score log</h2>
+        <button type="button" class="lw-close" aria-label="Close">&times;</button>
+      </div>
+      <p class="slog-sub">Every score saved, newest first.</p>
+      <div class="slog-body"></div>
+    </div>`;
+  document.body.appendChild(overlay);
+  const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); closeScoreLog(); } };
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay || e.target.closest(".lw-close")) closeScoreLog();
+  });
+  document.addEventListener("keydown", onKey);
+  scoreLogPopup = { overlay, onKey };
+  refreshScoreLog();
+}
+
+function closeScoreLog() {
+  const p = scoreLogPopup;
+  if (!p) return;
+  scoreLogPopup = null;
+  document.removeEventListener("keydown", p.onKey);
+  p.overlay.remove();
+}
+
+// Repainted with the page, so entries from other judges appear as they land.
+function refreshScoreLog() {
+  const p = scoreLogPopup;
+  if (!p) return;
+  const body = p.overlay.querySelector(".slog-body");
+  if (body) body.innerHTML = renderScoreLogBody(loadSwiss());
 }
 
 let swissGroupViews = {}; // gi -> "matches" | "standings"
@@ -6217,6 +6367,12 @@ function renderSwiss() {
   }).join("") : "";
 
   const bracketHtml = bracketActive ? renderSwissBracket(state) : "";
+  // Final stage: the knockout bracket, or the combined standings for a group
+  // format with no knockout. Once the group stage is done it moves above the
+  // groups so nobody has to scroll past every group to find it.
+  const finalStageHtml = bracketHtml +
+    (isSwissOnly && groupStageDone ? renderCombinedSwissStandings(state) : "");
+  const finalStageFirst = groupStageDone && !!finalStageHtml;
   const showStartKnockoutBtn = groupStageDone && !bracketActive && canEdit;
   const exitBtn = swissExitButtonState(state, !inRoomNonHost, inRoom);
   const resetTitle = exitBtn.title;
@@ -6267,6 +6423,7 @@ function renderSwiss() {
             const liveN = computeCallingLists(state).live.length;
             return `<button type="button" id="swiss-live-watch" class="btn btn-icon-sm swiss-live-btn${liveN ? " has-live" : ""}" aria-label="Watch live matches" title="Watch a live match"><span class="swiss-live-dot" aria-hidden="true"></span><span class="swiss-toolbar-btn-label">Live${liveN ? ` · ${liveN}` : ""}</span></button>`;
           })()}
+          ${state.matches && Object.keys(state.matches).length ? `<button type="button" id="swiss-score-log" class="btn btn-icon-sm" aria-label="Score log" title="Who saved each score, and when"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 2.05 4.95l-1.42 1.42A9 9 0 1 0 13 3zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg><span class="swiss-toolbar-btn-label">Log</span></button>` : ""}
           ${canEdit && !tournamentComplete && !swissArchiveView ? `<button type="button" id="swiss-event-details" class="btn btn-icon-sm" aria-label="Edit event details" title="Date, time, stadium and rule — what Share sends"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-2 .9-2 2v14a2 2 0 002 2h14c1.1 0 2-.9 2-2V6a2 2 0 00-2-2zm0 16H5V10h14v10zM5 8V6h14v2H5z"/></svg><span class="swiss-toolbar-btn-label">Details</span></button>` : ""}
           ${canEdit && !tournamentComplete && state.matches && Object.keys(state.matches).length ? `<button type="button" id="swiss-monitor" class="btn btn-icon-sm swiss-monitor-btn" aria-label="Open calling monitor" title="Open the calling monitor on a second screen / projector"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M20 3H4c-1.1 0-2 .9-2 2v11c0 1.1.9 2 2 2h6l-2 3v1h8v-1l-2-3h6c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 13H4V5h16v11z"/></svg><span class="swiss-toolbar-btn-label">Monitor</span></button>` : ""}
           ${swissIsHost && !tournamentComplete ? renderCoHostsButton() : ""}
@@ -6291,9 +6448,9 @@ function renderSwiss() {
       </div>
     </div>
     ${renderUnpaidPanel(state)}
+    ${finalStageFirst ? finalStageHtml : ""}
     ${groupsHtml}
-    ${bracketHtml}
-    ${isSwissOnly && groupStageDone ? renderCombinedSwissStandings(state) : ""}
+    ${finalStageFirst ? "" : finalStageHtml}
     ${renderMyTournamentRecap(state)}
     ${tournamentComplete ? renderPartUsageCharts(state) : ""}
   `;
@@ -6386,6 +6543,8 @@ function renderSwiss() {
   view.querySelector("#swiss-cohosts")?.addEventListener("click", showCoHostsPopup);
   view.querySelector("#swiss-monitor")?.addEventListener("click", openCallingMonitor);
   view.querySelector("#swiss-live-watch")?.addEventListener("click", () => openLiveWatch(null));
+  view.querySelector("#swiss-score-log")?.addEventListener("click", openScoreLog);
+  refreshScoreLog();
   view.querySelector("#swiss-edit-name")?.addEventListener("click", showEditTournamentNamePopup);
   bindSwissShareButton(view);
   bindEventDetailsButton(view);
@@ -7423,6 +7582,7 @@ function detectAndAnnounceDeckChanges(prevState, remote) {
 }
 
 function showDeckChangeToast(name, deck) {
+  if (tournamentToastsOff()) return;
   // The same container the match toasts use — it creates itself on demand,
   // which getElementById on a hard-coded id did not.
   const host = (typeof ensureToastContainer === "function") ? ensureToastContainer() : null;
@@ -7833,6 +7993,13 @@ function detectSelfRemovedFromRoom(prevState, remote, editCode) {
   }, 0);
 }
 
+// Settings → Tournament Pop-ups. "1" = this device shows no in-app
+// tournament toasts (match start, match result, deck changes). System
+// notifications have their own switch (Match Alerts) and still fire.
+function tournamentToastsOff() {
+  try { return localStorage.getItem("tournamentToastsOff") === "1"; } catch (e) { return false; }
+}
+
 // Single shared container holding every toast — created lazily on first
 // toast. Toasts auto-dismiss after 8s; clicking dismisses immediately.
 function ensureToastContainer() {
@@ -8009,6 +8176,10 @@ function deckCheckToastHtml() {
 }
 
 function showMatchStartToast({ a, b, where, isMine }) {
+  if (tournamentToastsOff()) {
+    maybeFireSystemNotification(isMine ? "You're up!" : "Match started", `${a} vs ${b}${where ? ` · ${where}` : ""}`);
+    return;
+  }
   const host = ensureToastContainer();
   const card = document.createElement("div");
   card.className = "match-toast" + (isMine ? " match-toast-mine" : "");
@@ -8094,6 +8265,10 @@ function showMatchStartToast({ a, b, where, isMine }) {
 // Win/lose toast for the player whose match just finished, naming the deck
 // they played. Mirrors showMatchStartToast's lifecycle + OS notification.
 function showMatchResultToast({ won, opp, myScore, oppScore, deck, where }) {
+  if (tournamentToastsOff()) {
+    maybeFireSystemNotification(won ? "You won!" : "You lost", `${won ? "Beat" : "Lost to"} ${opp} ${myScore}–${oppScore}${where ? ` · ${where}` : ""}`);
+    return;
+  }
   const host = ensureToastContainer();
   const card = document.createElement("div");
   card.className = "match-toast match-toast-mine match-toast-result " + (won ? "match-toast-win" : "match-toast-loss");
@@ -11165,16 +11340,18 @@ function showManualScorePopup(matchId) {
   const save = () => {
     const rawA = String(inputA?.value ?? "").trim();
     const rawB = String(inputB?.value ?? "").trim();
-    if (rawA === "" || rawB === "") {
+    // An empty box counts as 0 (it shows a 0 placeholder). Only both empty is
+    // refused, so tapping Save by accident doesn't record a 0–0.
+    if (rawA === "" && rawB === "") {
       if (status) {
-        status.textContent = "Enter a score for both players.";
+        status.textContent = "Enter a score for at least one player.";
         status.className = "swiss-join-status is-err";
       }
-      (rawA === "" ? inputA : inputB)?.focus();
+      inputA?.focus();
       return;
     }
-    const a = Number(rawA);
-    const b = Number(rawB);
+    const a = rawA === "" ? 0 : Number(rawA);
+    const b = rawB === "" ? 0 : Number(rawB);
     if (!Number.isFinite(a) || !Number.isFinite(b) || a < 0 || b < 0
         || !Number.isInteger(a) || !Number.isInteger(b)) {
       if (status) {
@@ -11194,7 +11371,7 @@ function showManualScorePopup(matchId) {
     // cleared or the monitor keeps showing one for a finished match. Safe to
     // call unconditionally — it no-ops when there's nothing live to clear.
     clearSwissMatchLiveScore(matchId);
-    commitSwissMatchScore(matchId, a, b, isEdit);
+    commitSwissMatchScore(matchId, a, b, isEdit, "manual");
   };
 
   // Backing out takes the match off LIVE again — opening this popup is what put
@@ -14285,7 +14462,11 @@ function publishPastTournament(editCode, state) {
     createdAt: state.createdAt || new Date().toISOString(),
     archivedAt: new Date().toISOString(),
     endedAt: state.endedAt || null,
-    eventDetails: state.eventDetails || null
+    eventDetails: state.eventDetails || null,
+    // The score log goes along so a finished tournament can still be audited.
+    // Account ids stay behind — the archive is public; names are enough here.
+    scoreLog: state.scoreLog ? Object.fromEntries(Object.entries(state.scoreLog)
+      .map(([k, e]) => { const { uid, ...rest } = e || {}; return [k, rest]; })) : null
   };
   // JSON round-trip drops undefined so Firebase accepts the payload.
   db.ref("pastTournaments/" + editCode).set(JSON.parse(JSON.stringify(snap)))
