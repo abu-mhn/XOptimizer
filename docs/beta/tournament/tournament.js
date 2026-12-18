@@ -221,17 +221,37 @@ function fetchStarredDeckForName(name) {
   const key = subHostKey(name || "");
   const db = key ? initFirebase() : null;
   if (!db) return Promise.resolve(null);
-  return db.ref("profiles/" + key + "/starredDeck").once("value")
-    .then(snap => {
-      const deck = normalizeBeyCheckDeck(snap.val());
-      return isBeyCheckDeckEmpty(deck) ? null : deck;
-    })
-    .catch(() => null);
+  // db.ref() throws synchronously on a path it won't accept, which .catch()
+  // never sees — that is what stopped a whole bulk add on one odd name.
+  try {
+    return db.ref("profiles/" + key + "/starredDeck").once("value")
+      .then(snap => {
+        const deck = normalizeBeyCheckDeck(snap.val());
+        return isBeyCheckDeckEmpty(deck) ? null : deck;
+      })
+      .catch(() => null);
+  } catch (e) {
+    return Promise.resolve(null);
+  }
+}
+
+// A name as typed or pasted, cleaned up. Lists copied from WhatsApp, Excel
+// or a website carry invisible characters (control codes, zero-width spaces,
+// direction marks) and non-breaking spaces. They look like nothing, but they
+// make two copies of one name count as different players, and Firebase refuses control codes
+// in a database path outright.
+function cleanPlayerName(raw) {
+  return String(raw || "")
+    .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, "")
+    .replace(/[\s\u00A0]+/g, " ")
+    .trim();
 }
 
 // Normalise a username to a Firebase-safe key for the sub-host map.
 function subHostKey(name) {
-  return String(name || "").trim().toLowerCase().replace(/[.#$/[\]]/g, "_");
+  // Invisible characters only; spacing is left alone so existing keys still match.
+  return String(name || "").replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, "")
+    .trim().toLowerCase().replace(/[.#$/[\]]/g, "_");
 }
 
 // Admin mode: a Developer account that joined through the Admin option.
@@ -1291,7 +1311,7 @@ function balanceSwissGroups(groups) {
 }
 
 function generateSwissFromText(text, tournamentName, roundCount, groupCount, pairing) {
-  const names = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const names = text.split(/\r?\n/).map(cleanPlayerName).filter(Boolean);
   const seen = new Set();
   const unique = [];
   names.forEach(n => { if (!seen.has(n.toLowerCase())) { seen.add(n.toLowerCase()); unique.push(n); } });
@@ -1391,7 +1411,7 @@ function clampPlacementDepth(v, fallback = 8) {
   return Math.max(SE_DEPTH_MIN, n);
 }
 function generateSingleElimFromText(text, tournamentName, placementDepth) {
-  const names = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const names = text.split(/\r?\n/).map(cleanPlayerName).filter(Boolean);
   const seen = new Set();
   const unique = [];
   names.forEach(n => { if (!seen.has(n.toLowerCase())) { seen.add(n.toLowerCase()); unique.push(n); } });
@@ -1547,7 +1567,7 @@ function deParseRound(round) {
 }
 
 function generateDoubleElimFromText(text, tournamentName, placementDepth) {
-  const names = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const names = text.split(/\r?\n/).map(cleanPlayerName).filter(Boolean);
   const seen = new Set();
   const unique = [];
   names.forEach(n => { if (!seen.has(n.toLowerCase())) { seen.add(n.toLowerCase()); unique.push(n); } });
@@ -3757,6 +3777,11 @@ function renderSwissRoomBadge() {
 const STADIUM_OPTIONS = ["Xtreme", "Infinity", "Double Xtreme"];
 const RULE_OPTIONS = ["Official", "Unofficial"];
 const SHARE_TOURNAMENT_URL = "https://abu-mhn.github.io/XOptimizer/tournament/";
+// The shared link opens this tournament's Join popup directly (#join=<code>,
+// handled on the Tournament page) instead of the general lobby.
+function shareTournamentUrl() {
+  return SHARE_TOURNAMENT_URL + (swissEditCode ? "#join=" + encodeURIComponent(swissEditCode) : "");
+}
 const SHARE_TOURNAMENT_INVITE = "To the bladers that are planning to join this event, please click the link below for registration.";
 const SHARE_TOURNAMENT_JOIN_CODE_LABEL = "Join code:";
 const SHARE_TOURNAMENT_PRIVATE_NOTE = "This one is private — tap it in the Open Tournaments list and enter the code above to join or watch.";
@@ -4344,7 +4369,7 @@ function composeTournamentShareMessage(state, details) {
   lines.push("");
   lines.push(SHARE_TOURNAMENT_INSTRUCTIONS);
   lines.push("");
-  lines.push(SHARE_TOURNAMENT_URL);
+  lines.push(shareTournamentUrl());
   return lines.join("\n");
 }
 
@@ -4370,7 +4395,7 @@ function composeTournamentShareMessageSimple(state, details) {
   }
   lines.push("");
   lines.push("Link:");
-  lines.push(SHARE_TOURNAMENT_URL);
+  lines.push(shareTournamentUrl());
   return lines.join("\n");
 }
 
@@ -4523,14 +4548,10 @@ function bindSwissShareButton(view) {
     // there is nothing left to fill in — for the host or anyone else.
     // Getting a form every single time you wanted to send a link was the
     // reason this moved.
-    // One question: the Full invite or the Simple details-and-link version.
-    showShareVersionChooser((version) => {
-      const state = loadSwiss();
-      const msg = version === "simple"
-        ? composeTournamentShareMessageSimple(state, state.eventDetails)
-        : composeTournamentShareMessage(state, state.eventDetails);
-      dispatchShareMessage(msg, btn);
-    });
+    // Always the Simple version (details + link). The Full / Simple chooser
+    // was dropped; the link opens the tournament's Join popup by itself.
+    const state = loadSwiss();
+    dispatchShareMessage(composeTournamentShareMessageSimple(state, state.eventDetails), btn);
   });
 }
 
@@ -8984,7 +9005,7 @@ Charlie"></textarea>
   // count), and no submitting an empty box.
   const countEl = overlay.querySelector("#bulk-guests-count");
   const updateCount = () => {
-    const uniq = new Set((textarea.value || "").split(/\r?\n/).map(v => v.trim().toLowerCase()).filter(Boolean));
+    const uniq = new Set((textarea.value || "").split(/\r?\n/).map(v => cleanPlayerName(v).toLowerCase()).filter(Boolean));
     const n = uniq.size;
     if (countEl) {
       countEl.textContent = `${n} name${n === 1 ? "" : "s"} · max ${BULK_GUESTS_MAX}`;
@@ -8999,7 +9020,7 @@ Charlie"></textarea>
     const seen = new Set();
     const names = (textarea.value || "")
       .split(/\r?\n/)
-      .map(s => s.trim())
+      .map(cleanPlayerName)
       .filter(s => s.length > 0)
       .filter(s => {
         const k = s.toLowerCase();
@@ -12040,7 +12061,7 @@ Charlie" style="width:100%; min-height:140px; resize:vertical;"></textarea>
     const seen = new Set();
     const names = (textarea.value || "")
       .split(/\r?\n/)
-      .map(s => s.trim())
+      .map(cleanPlayerName)
       .filter(s => s.length > 0)
       .filter(s => {
         const k = s.toLowerCase();
@@ -13333,8 +13354,10 @@ window.addEventListener("userprofilechange", maybeRunBattleRoyaleSeasonRollover)
       const card = Array.from(document.querySelectorAll(".swiss-room-card"))
         .find(c => c.dataset.editCode === code);
       if (card) { hideHashLoading(); card.click(); return; }
-      if (Date.now() - started < 12000) setTimeout(tryOpen, 300);
-      else hideHashLoading();
+      if (Date.now() - started < 12000) { setTimeout(tryOpen, 300); return; }
+      hideHashLoading();
+      // Not in the lobby: registration has closed, or the room is gone.
+      alert("That tournament isn't open for registration any more. Look for it under Past, or ask the organiser for the join code.");
     };
     tryOpen();
   };
@@ -18986,7 +19009,7 @@ function showPlannerDetailsPopup({ cfg, model, user, details, onDetailsChange, o
   };
   const uniqueNames = () => {
     const seen = new Set();
-    return $("#pd-names").value.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+    return $("#pd-names").value.split(/\r?\n/).map(cleanPlayerName).filter(Boolean)
       .filter(n => { const k = n.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
   };
   const paintCount = () => {

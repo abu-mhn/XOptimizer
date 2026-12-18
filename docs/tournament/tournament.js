@@ -3532,6 +3532,11 @@ function renderSwissRoomBadge() {
 const STADIUM_OPTIONS = ["Xtreme", "Infinity", "Double Xtreme"];
 const RULE_OPTIONS = ["Official", "Unofficial"];
 const SHARE_TOURNAMENT_URL = "https://abu-mhn.github.io/XOptimizer/tournament/";
+// The shared link opens this tournament's Join popup directly (#join=<code>,
+// handled on the Tournament page) instead of the general lobby.
+function shareTournamentUrl() {
+  return SHARE_TOURNAMENT_URL + (swissEditCode ? "#join=" + encodeURIComponent(swissEditCode) : "");
+}
 const SHARE_TOURNAMENT_INVITE = "To the bladers that are planning to join this event, please click the link below for registration.";
 const SHARE_TOURNAMENT_JOIN_CODE_LABEL = "Join code:";
 const SHARE_TOURNAMENT_PRIVATE_NOTE = "This one is private — tap it in the Open Tournaments list and enter the code above to join or watch.";
@@ -4118,7 +4123,7 @@ function composeTournamentShareMessage(state, details) {
   lines.push("");
   lines.push(SHARE_TOURNAMENT_INSTRUCTIONS);
   lines.push("");
-  lines.push(SHARE_TOURNAMENT_URL);
+  lines.push(shareTournamentUrl());
   return lines.join("\n");
 }
 
@@ -11763,6 +11768,30 @@ window.addEventListener("userprofilechange", maybeRunBattleRoyaleSeasonRollover)
     refreshMyTournaments();
   });
   document.getElementById("past-tournaments-refresh")?.addEventListener("click", refreshPastTournaments);
+
+  // tournament/#join=<code> — the link in a shared tournament message. Once
+  // the Open Tournaments list has drawn, tap that tournament's card, so its
+  // Join popup opens just as a tap in the lobby would (private rooms still
+  // ask for their code). Gives up after ~12s with a short note.
+  const openHashJoin = () => {
+    const m = /^#join=([^&]+)/.exec(location.hash || "");
+    if (!m) return;
+    const code = decodeURIComponent(m[1]);
+    history.replaceState(null, "", location.pathname + location.search);
+    const started = Date.now();
+    const tryOpen = () => {
+      const card = Array.from(document.querySelectorAll(".swiss-room-card"))
+        .find(c => c.dataset.editCode === code);
+      if (card) { card.scrollIntoView({ block: "center" }); card.click(); return; }
+      if (Date.now() - started < 12000) { setTimeout(tryOpen, 300); return; }
+      alert("That tournament isn't open for registration any more. Look for it under Past, or ask the organiser for the join code.");
+    };
+    tryOpen();
+  };
+  window.addEventListener("hashchange", openHashJoin);
+  if (document.readyState === "complete") setTimeout(openHashJoin, 0);
+  else window.addEventListener("load", () => setTimeout(openHashJoin, 0));
+
   document.getElementById("swiss-rooms-qr")?.addEventListener("click", showTournamentQrPopup);
   // Same button, decided at tap time rather than at bind time: the tag can
   // arrive after this page has already loaded.
