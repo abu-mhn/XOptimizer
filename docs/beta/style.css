@@ -26760,3 +26760,25 @@ html.hash-opening #form-swiss { visibility: hidden; }
     color: #3fb950; background: rgba(63, 185, 80, 0.14);
 }
 .slog-tag-edit { color: #d29922; background: rgba(210, 153, 34, 0.16); }
+
+/* Dashboard → Open now: tournaments where you're the sub-host */
+.home-subhost-note {
+    display: flex; align-items: center; gap: 8px;
+    margin: 0 0 8px; padding: 9px 12px;
+    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--theme-accent, #7ed957) 55%, transparent);
+    background: color-mix(in srgb, var(--theme-accent, #7ed957) 14%, transparent);
+    font-size: 0.82rem; line-height: 1.35;
+}
+.home-subhost-note svg { width: 18px; height: 18px; flex: 0 0 auto; color: var(--theme-accent, #7ed957); }
+.home-open-list li.is-subhost a,
+body.dark-mode .home-open-list li.is-subhost a {
+    border-color: var(--theme-accent, #7ed957);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--theme-accent, #7ed957) 45%, transparent);
+}
+.home-subhost-pill {
+    display: inline-block; vertical-align: 2px;
+    margin-left: 6px; padding: 1px 8px; border-radius: 999px;
+    font-size: 0.66rem; font-weight: 800; letter-spacing: 0.3px;
+    background: var(--theme-accent, #7ed957); color: var(--theme-accent-on, #000);
+}

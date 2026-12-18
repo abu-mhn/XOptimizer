@@ -10,6 +10,8 @@
   let stats = null;          // PlayerStats result for statsFor
   let statsFor = "";
   let openRooms = null;      // openTournaments, newest first
+  let subHostOf = {};        // editCode -> true: rooms that list this user as sub-host
+  let subHostFor = "";       // username subHostOf was worked out for
 
   function esc(v) {
     return String(v == null ? "" : v).replace(/[&<>"']/g, c =>
@@ -56,22 +58,62 @@
       <span>${esc(label)}</span></a>`;
   }
 
+  // Same key the tournament page files sub-hosts under (subHostKey there).
+  function subHostKey(name) {
+    return String(name || "").replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, "")
+      .trim().toLowerCase().replace(/[.#$/[\]]/g, "_");
+  }
+  function isSubHostRoom(r) {
+    return !!(r && subHostFor && subHostFor === username() && subHostOf[r.editCode]);
+  }
+
   // "Open now" only appears when something is open: an empty or loading
-  // list would just push the rest of the Dashboard down.
+  // list would just push the rest of the Dashboard down. Tournaments where
+  // the host named you sub-host come first, with a notice above the list.
   function openSection() {
     if (!openRooms || !openRooms.length) return "";
-    return `<section class="home-open"><h3>Open now</h3>${openList()}</section>`;
+    const mine = openRooms.filter(isSubHostRoom);
+    const rest = openRooms.filter(r => !isSubHostRoom(r));
+    const shown = mine.concat(rest.slice(0, Math.max(0, 3 - mine.length)));
+    const notice = mine.length ? `<div class="home-subhost-note" role="status">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z"/></svg>
+        <span>You're a <b>sub-host</b> for ${mine.length === 1 ? "a tournament" : mine.length + " tournaments"}. Tap it to help run it.</span>
+      </div>` : "";
+    return `<section class="home-open"><h3>Open now</h3>${notice}${openList(shown)}</section>`;
   }
-  function openList() {
-    return `<ul class="home-open-list">${openRooms.slice(0, 3).map(r => {
+  function openList(rooms) {
+    return `<ul class="home-open-list">${rooms.map(r => {
       const fmt = typeof tournamentFormatLabel === "function" ? tournamentFormatLabel(r.mode, null, true, r.topN) : "";
       const n = r.registrantCount || 0;
+      const sub = isSubHostRoom(r);
       // #join= makes the Tournament page open this one's Join popup.
-      return `<li><a href="tournament/#join=${encodeURIComponent(r.editCode || "")}">
-        <span class="home-open-name">${esc((r.name || "").trim() || "Untitled tournament")}</span>
+      return `<li${sub ? ' class="is-subhost"' : ""}><a href="tournament/#join=${encodeURIComponent(r.editCode || "")}">
+        <span class="home-open-name">${esc((r.name || "").trim() || "Untitled tournament")}${sub ? ' <span class="home-subhost-pill">Sub-host</span>' : ""}</span>
         <span class="home-open-meta">${fmt}${fmt ? " · " : ""}${n} registered</span>
       </a></li>`;
     }).join("")}</ul>`;
+  }
+
+  // Which open tournaments name this account as sub-host. The list lives on
+  // each room (swissRooms/{code}/subHosts), one small read per open room.
+  function loadSubHosts() {
+    const d = db();
+    const u = user();
+    const name = username();
+    if (!d || !u || u.isAnonymous || !name || !openRooms || !openRooms.length) return;
+    if (subHostFor === name) return;
+    subHostFor = name;
+    const key = subHostKey(name);
+    const found = {};
+    Promise.all(openRooms.map(r =>
+      d.ref("swissRooms/" + r.editCode + "/subHosts/" + key).once("value")
+        .then(s => { if (s.val()) found[r.editCode] = true; })
+        .catch(() => {})
+    )).then(() => {
+      if (subHostFor !== name) return;
+      subHostOf = found;
+      if (Object.keys(found).length) render();
+    });
   }
 
   function render() {
@@ -145,10 +187,11 @@
       openRooms = Object.values(s.val() || {}).filter(r => r && r.editCode)
         .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
       render();
+      loadSubHosts();
     }).catch(() => { openRooms = []; render(); });
   }
 
-  function go() { render(); loadStats(); }
+  function go() { render(); loadStats(); loadSubHosts(); }
   function start() {
     if (!document.getElementById("home-welcome")) return;
     go();
