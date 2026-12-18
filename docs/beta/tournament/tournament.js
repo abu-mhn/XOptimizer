@@ -564,9 +564,9 @@ function publishOpenRoomIndex(editCode, state) {
 // Open Tournaments lobby for days, still badged "In progress", because nothing
 // takes it down until someone presses Reset.
 //
-// So a finished tournament leaves the lobby at the first midnight Malaysian
-// time after it finished. It gets the rest of its own day — results stay up
-// for the people who were there — and is gone the next morning.
+// So a finished tournament leaves the lobby at Malaysian midnight two days
+// after the day it finished (see CLOSE_AFTER_DAYS below) — results stay up
+// for the people who were there, then it is gone.
 //
 // WHEN it finished is read from `pastTournaments/{code}/archivedAt`, which is
 // already written the moment a complete tournament is first rendered, and is
@@ -595,16 +595,23 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 // ===== Closing an abandoned tournament (T+2) =====
 //
-// A tournament that was never started, or started and never finished, used
-// to stay in Open Tournaments forever. It now leaves the lobby at Malaysian
-// midnight two days after its day T: the event date when the host set one
+// A tournament that started and never finished used to stay in Open
+// Tournaments forever. It now leaves the lobby at Malaysian midnight two
+// days after its day T (one still taking registrations is left alone): the event date when the host set one
 // (eventDetails.date, "YYYY-MM-DD"), otherwise the day it was created. So an
 // event on the 9th is gone from the 11th, 00:00 MYT.
 //
 // Same mechanism as the finished-tournament close above: done by whichever
 // device next refreshes the lobby, and it removes ONLY the lobby entry. The
 // room and everything in it stay in the database, untouched.
-const ABANDON_AFTER_DAYS = 2;
+// Lobby clean-up rules (Open Tournaments):
+//   * Not started yet (registering) — never removed automatically.
+//   * In progress (running, not finished) — removed two days after its day T:
+//     the event date if the host set one, otherwise the day it was created.
+//   * Finished — removed two days after the day it finished.
+// Only the lobby entry is removed. The room, its results and the Past
+// archive stay in the database.
+const CLOSE_AFTER_DAYS = 2;
 function abandonedPastT2(eventDetails, createdAt) {
   let dayStartUtc = NaN; // start of day T, as a Malaysian-midnight epoch
   const ev = eventDetails && typeof eventDetails.date === "string" ? eventDetails.date : "";
@@ -616,7 +623,7 @@ function abandonedPastT2(eventDetails, createdAt) {
     if (!isNaN(t)) dayStartUtc = Math.floor((t + MYT_OFFSET_MS) / DAY_MS) * DAY_MS - MYT_OFFSET_MS;
   }
   if (isNaN(dayStartUtc)) return false;        // no usable date — leave it alone
-  return Date.now() >= dayStartUtc + ABANDON_AFTER_DAYS * DAY_MS;
+  return Date.now() >= dayStartUtc + CLOSE_AFTER_DAYS * DAY_MS;
 }
 
 function finishedBeforeToday(archivedAt) {
@@ -627,8 +634,10 @@ function finishedBeforeToday(archivedAt) {
   // one day, shift back. The result is the instant of the next Malaysian
   // midnight, expressed as a plain epoch time that any device compares the
   // same way.
+  // Kept for two days, like an in-progress one: finished on the 9th, gone
+  // from the 11th, 00:00 MYT.
   const shifted = done.getTime() + MYT_OFFSET_MS;
-  const closesAt = Math.floor(shifted / DAY_MS) * DAY_MS + DAY_MS - MYT_OFFSET_MS;
+  const closesAt = Math.floor(shifted / DAY_MS) * DAY_MS + CLOSE_AFTER_DAYS * DAY_MS - MYT_OFFSET_MS;
   return Date.now() >= closesAt;
 }
 
@@ -14126,8 +14135,8 @@ function refreshOpenTournamentRooms() {
           // null because the host reset/deleted it) gets pruned.
           // Never closed by anyone and now past T+2: drop it from the lobby.
           // The room itself is kept (see abandonedPastT2).
-          if ((phase === "registering" || phase === "running") &&
-              abandonedPastT2(eventDetails, room.createdAt)) {
+          // Registering rooms are never closed here, however old.
+          if (phase === "running" && abandonedPastT2(eventDetails, room.createdAt)) {
             db.ref("openTournaments/" + room.editCode).set(null).catch(() => {});
             return;
           }

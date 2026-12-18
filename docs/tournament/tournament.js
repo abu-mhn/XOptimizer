@@ -515,9 +515,9 @@ function publishOpenRoomIndex(editCode, state) {
 // Open Tournaments lobby for days, still badged "In progress", because nothing
 // takes it down until someone presses Reset.
 //
-// So a finished tournament leaves the lobby at the first midnight Malaysian
-// time after it finished. It gets the rest of its own day — results stay up
-// for the people who were there — and is gone the next morning.
+// So a finished tournament leaves the lobby at Malaysian midnight two days
+// after the day it finished (see CLOSE_AFTER_DAYS below) — results stay up
+// for the people who were there, then it is gone.
 //
 // WHEN it finished is read from `pastTournaments/{code}/archivedAt`, which is
 // already written the moment a complete tournament is first rendered, and is
@@ -544,6 +544,29 @@ function publishOpenRoomIndex(editCode, state) {
 const MYT_OFFSET_MS = 8 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// Lobby clean-up rules (Open Tournaments):
+//   * Not started yet (registering) — never removed automatically.
+//   * In progress (running, not finished) — removed two days after its day T:
+//     the event date if the host set one, otherwise the day it was created.
+//   * Finished — removed two days after the day it finished.
+// Only the lobby entry is removed. The room, its results and the Past
+// archive stay in the database.
+const CLOSE_AFTER_DAYS = 2;
+
+function abandonedPastT2(eventDetails, createdAt) {
+  let dayStartUtc = NaN; // start of day T, as a Malaysian-midnight epoch
+  const ev = eventDetails && typeof eventDetails.date === "string" ? eventDetails.date : "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ev);
+  if (m) {
+    dayStartUtc = Date.UTC(+m[1], +m[2] - 1, +m[3]) - MYT_OFFSET_MS;
+  } else if (createdAt) {
+    const t = new Date(createdAt).getTime();
+    if (!isNaN(t)) dayStartUtc = Math.floor((t + MYT_OFFSET_MS) / DAY_MS) * DAY_MS - MYT_OFFSET_MS;
+  }
+  if (isNaN(dayStartUtc)) return false;        // no usable date — leave it alone
+  return Date.now() >= dayStartUtc + CLOSE_AFTER_DAYS * DAY_MS;
+}
+
 function finishedBeforeToday(archivedAt) {
   if (!archivedAt) return false;              // never completed, or never archived
   const done = new Date(archivedAt);
@@ -552,8 +575,10 @@ function finishedBeforeToday(archivedAt) {
   // one day, shift back. The result is the instant of the next Malaysian
   // midnight, expressed as a plain epoch time that any device compares the
   // same way.
+  // Kept for two days, like an in-progress one: finished on the 9th, gone
+  // from the 11th, 00:00 MYT.
   const shifted = done.getTime() + MYT_OFFSET_MS;
-  const closesAt = Math.floor(shifted / DAY_MS) * DAY_MS + DAY_MS - MYT_OFFSET_MS;
+  const closesAt = Math.floor(shifted / DAY_MS) * DAY_MS + CLOSE_AFTER_DAYS * DAY_MS - MYT_OFFSET_MS;
   return Date.now() >= closesAt;
 }
 
@@ -12510,6 +12535,12 @@ function refreshOpenTournamentRooms() {
           if (done.stillComplete) {
             // Only the lobby entry. The room and the archive stay — this is
             // exactly what Reset would have removed and nothing more.
+            db.ref("openTournaments/" + room.editCode).set(null).catch(() => {});
+            return;
+          }
+          // In progress and past T+2: drop it from the lobby (the room is
+          // kept). Registering rooms are never closed here, however old.
+          if (phase === "running" && abandonedPastT2(eventDetails, room.createdAt)) {
             db.ref("openTournaments/" + room.editCode).set(null).catch(() => {});
             return;
           }
