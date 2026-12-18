@@ -1835,6 +1835,17 @@ function onDomReady(fn) {
       copy.removeAttribute("role");
       grid.appendChild(copy);
     });
+    // Scoreboard — opens the board by hand (js/scoreboard.js), for when
+    // turning the phone sideways is switched off or not wanted.
+    if (document.getElementById("scoreboard-overlay") && typeof window.openScoreboardManual === "function") {
+      const sb = document.createElement("button");
+      sb.type = "button";
+      sb.className = "bottom-sheet-item";
+      sb.dataset.mode = "scoreboard";
+      sb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M12 5v14"/><path d="M6.5 10v4M16 10h2.5v2H16v2h2.5"/></svg><span class="tab-label">Scoreboard</span>';
+      sb.addEventListener("click", () => { close(); window.openScoreboardManual(); });
+      grid.appendChild(sb);
+    }
   }
 
   function open() {

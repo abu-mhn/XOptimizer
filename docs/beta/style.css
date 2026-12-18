@@ -26782,3 +26782,6 @@ body.dark-mode .home-open-list li.is-subhost a {
     font-size: 0.66rem; font-weight: 800; letter-spacing: 0.3px;
     background: var(--theme-accent, #7ed957); color: var(--theme-accent-on, #000);
 }
+
+/* More → Scoreboard is a button, not a link: match the link tiles. */
+button.bottom-sheet-item { font: inherit; font-size: 0.72rem; cursor: pointer; }

@@ -1543,6 +1543,32 @@ let scoreboardSaveCallback = null;
   // True while we're holding the screen in landscape ourselves.
   let orientationLocked = false;
 
+  // Settings → Auto Scoreboard. On (default): turning the phone sideways
+  // opens the board. Off: it opens only from More → Scoreboard, or when a
+  // match asks for it (Score Match, a Battle Royale prompt).
+  const autoRotateOn = () => {
+    try { return localStorage.getItem("scoreboardAutoRotate") !== "off"; } catch (e) { return true; }
+  };
+
+  // True while the board was opened on purpose (More → Scoreboard, or a
+  // match's Score Match). Such a board stays up when the phone is turned
+  // back upright — in the portrait layout, score intact — and closes with ✕.
+  let sbManualOpen = false;
+
+  // Rotate the board to match the screen's shape, whatever the device says it
+  // is. A phone in Chrome's "Desktop site" mode, or a narrow browser window,
+  // reports a desktop and takes the desktop path — where nothing rotated, so
+  // a board opened from More sat upright on a tall screen. Set by a hand
+  // open; while it's set, a tall screen gets the rotated (sideways) board and
+  // a wide one the normal board, following every resize / turn.
+  let sbRotateWanted = false;
+  const viewportTall = () => window.innerHeight > window.innerWidth;
+  function syncRotation() {
+    if (!sbRotateWanted || overlay.classList.contains("hidden")) return;
+    overlay.classList.toggle("scoreboard-portrait", viewportTall());
+  }
+  window.addEventListener("resize", syncRotation);
+
   // Set when the user chooses "Show anyway" from the rotate prompt: the board
   // is shown in portrait for this match instead of waiting on a tilt.
   let portraitOverride = false;
@@ -1634,7 +1660,10 @@ let scoreboardSaveCallback = null;
   // the board with no Cancel button some of the time.
   const syncMobileExit = () => {
     if (!isMobile || !exitBtn) return;
-    const show = !!scoreboardSaveCallback || orientationLocked || portraitOverride;
+    // Any board on screen gets the ✕ — the standalone one too, so a board
+    // opened from More always has a way out.
+    const show = !!scoreboardSaveCallback || orientationLocked || portraitOverride ||
+      sbManualOpen || !overlay.classList.contains("hidden");
     exitBtn.classList.toggle("hidden", !show);
   };
 
@@ -1673,6 +1702,8 @@ let scoreboardSaveCallback = null;
     // request, nor the portrait fallback should outlive it.
     portraitOverride = false;
     awaitingRotate = false;
+    sbManualOpen = false;
+    sbRotateWanted = false;
     overlay?.classList.remove("scoreboard-portrait");
     hideRotateHint();
   };
@@ -1716,7 +1747,9 @@ let scoreboardSaveCallback = null;
     // the orientation handler shows it on the next tilt. Desktop has no tilt —
     // openScoreboard reveals the board as a modal popup itself (below).
     if (isMobile) {
-      if (isLandscape()) {
+      // A silent arm (Battle Royale) doesn't pop the board up on its own when
+      // Auto Scoreboard is off — the judge opens it from More.
+      if (isLandscape() && (autoRotateOn() || sbManualOpen)) {
         overlay.classList.remove("hidden");
         overlay.classList.remove("scoreboard-portrait");
         hideRotateHint();
@@ -1747,6 +1780,8 @@ let scoreboardSaveCallback = null;
   }
   function closeScoreboardDesktopModal() {
     overlay.classList.add("hidden");
+    overlay.classList.remove("scoreboard-portrait");
+    sbRotateWanted = false;
     desktopModalOpen = false;
     exitBtn?.classList.add("hidden");
     pendingResetOnPortrait = false;
@@ -1759,6 +1794,8 @@ let scoreboardSaveCallback = null;
   // by tilting to landscape; on desktop openScoreboard shows it as a modal
   // popup directly (no tilt / fullscreen needed).
   window.openScoreboard = function (nameA, nameB, onSave, initialA, initialB, onScoreChange, onCancel, opts) {
+    // Asked for by a tap (Score Match), so it counts as opened on purpose.
+    if (isMobile) sbManualOpen = true;
     setupScoreboard(nameA, nameB, onSave, initialA, initialB, onScoreChange, onCancel, opts);
     if (isMobile) {
       // Already landscape? setupScoreboard has revealed it. Otherwise rotate
@@ -1775,6 +1812,12 @@ let scoreboardSaveCallback = null;
       syncMobileExit();
     } else {
       openScoreboardDesktopModal();
+      // A touch screen that reports as a desktop (a phone on "Desktop site")
+      // still gets the board turned to match a tall screen.
+      if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) {
+        sbRotateWanted = true;
+        syncRotation();
+      }
     }
   };
 
@@ -1882,6 +1925,29 @@ let scoreboardSaveCallback = null;
 
   window.__sbSyncExit = () => syncMobileExit();
 
+  // More → Scoreboard. Opens whatever is on the board — a match that's
+  // loaded, or the standalone board — without waiting for a tilt. Sideways
+  // when the phone allows (Android), otherwise straight away upright.
+  window.openScoreboardManual = function () {
+    sbRotateWanted = true;
+    if (!isMobile) { openScoreboardDesktopModal(); syncRotation(); return; }
+    sbManualOpen = true;
+    awaitingRotate = false;
+    hideRotateHint();
+    overlay.classList.remove("hidden");
+    if (isLandscape()) {
+      portraitOverride = false;
+      overlay.classList.remove("scoreboard-portrait");
+      enterFullscreen();
+    } else {
+      portraitOverride = true;
+      overlay.classList.add("scoreboard-portrait");
+      tryLockLandscape();
+    }
+    syncRotation();
+    syncMobileExit();
+  };
+
   // Re-take the landscape lock after the camera starts (see sbOrientGraceUntil).
   window.__sbRelock = () => {
     if (!isMobile || overlay.classList.contains("hidden")) return;
@@ -1912,6 +1978,12 @@ let scoreboardSaveCallback = null;
         return;
       }
       if (isLandscape()) {
+        // Auto Scoreboard off: a tilt alone doesn't open the board. It still
+        // switches to landscape when it was opened on purpose or asked for.
+        if (!autoRotateOn() && !sbManualOpen && !awaitingRotate && !portraitOverride &&
+            overlay.classList.contains("hidden")) {
+          return;
+        }
         // Rotating is what the prompt asked for, so it's done — and the real
         // landscape board replaces the portrait layout.
         awaitingRotate = false;
@@ -1925,29 +1997,37 @@ let scoreboardSaveCallback = null;
         // They chose to score in portrait — leave the board up on a tilt back.
         hideRotateHint();
       } else {
+        // Just saved: close and clear, as before.
+        if (pendingResetOnPortrait) {
+          pendingResetOnPortrait = false;
+          overlay.classList.add("hidden");
+          hideRotateHint();
+          releaseLandscape();
+          if (typeof window.resetScoreboardToDefault === "function") {
+            window.resetScoreboardToDefault();
+          }
+          return;
+        }
+        // Opened on purpose: stay up in the portrait layout, score and all.
+        // ✕ is the way out.
+        if (sbManualOpen && !overlay.classList.contains("hidden")) {
+          portraitOverride = true;
+          overlay.classList.add("scoreboard-portrait");
+          hideRotateHint();
+          orientationLocked = false;
+          syncMobileExit();
+          return;
+        }
         overlay.classList.add("hidden");
         // Only while an open request is outstanding. Tilting back to portrait
         // after finishing or exiting a match must not re-raise it.
         if (awaitingRotate) showRotateHint(); else hideRotateHint();
         releaseLandscape();
-        // Tilting away ends the match. The gate goes back up so the next tilt
-        // starts at Ready with a fresh countdown rather than dropping onto a
-        // live board — and a countdown that was running when the phone turned
-        // can't fire against a hidden board.
-        //
-        // The score goes back to 0-0 with it: turning away is treated as
-        // abandoning the attempt, not pausing it, so the board that comes
-        // back is a clean one. The match context (names, save target) is
-        // kept — it's the same fixture, started again.
-        resetMatch();
-        // Now-in-portrait: if the user just saved a match, clear the match
-        // context so the next tilt shows the default board.
-        if (pendingResetOnPortrait) {
-          pendingResetOnPortrait = false;
-          if (typeof window.resetScoreboardToDefault === "function") {
-            window.resetScoreboardToDefault();
-          }
-        }
+        // Turning away PAUSES the board; it no longer wipes the score. The
+        // next tilt brings back the same names and the same score. Only a
+        // countdown caught mid-way is put back to Ready, so it can't fire
+        // against a hidden board.
+        if (countdownRunning) armPrestart();
       }
     };
     overlay.addEventListener("touchstart", () => {

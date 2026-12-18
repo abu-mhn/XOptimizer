@@ -789,7 +789,14 @@ function initSwissRoomOnLoad() {
     if (!db) { reconnect(); return; }
     db.ref("swissRooms/" + info.editCode).once("value").then(snap => {
       const remote = snap.val();
-      if (remote && typeof isTournamentComplete === "function" && isTournamentComplete(remote)) {
+      // Also leave one that's still "in progress" but past its two days (the
+      // same rule that takes it off Open Tournaments): nobody is finishing it,
+      // so it shouldn't keep pulling everyone back in. Not-started ones stay.
+      const staleRunning = remote && remote.phase === "running" &&
+        typeof abandonedPastT2 === "function" &&
+        abandonedPastT2(remote.eventDetails, remote.createdAt);
+      if (staleRunning ||
+          (remote && typeof isTournamentComplete === "function" && isTournamentComplete(remote))) {
         saveJoinedRoom(null);
         localStorage.setItem(SWISS_KEY, JSON.stringify({ groups: null, matches: {}, groupRounds: [] }));
         if (typeof renderSwiss === "function") renderSwiss();
