@@ -1672,7 +1672,7 @@ function onDomReady(fn) {
   // The middle button is home: the Dashboard, always shown as the Rise Up
   // emblem (a photo here would read as "my profile"). Profile lives in More.
   home.href = "dashboard/";
-  home.setAttribute("aria-label", "Dashboard");
+  home.setAttribute("aria-label", "Main Page");
   home.innerHTML = '<img src="assets/revoxriseup/riseup-icon.webp" alt="">';
   // The Tournament pages hang off the Dashboard now, so they light it up too.
   if (activeMode === "dashboard" || activeMode === "swiss") { home.classList.add("active"); home.setAttribute("aria-current", "page"); }

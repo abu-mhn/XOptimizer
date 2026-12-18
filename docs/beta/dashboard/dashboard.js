@@ -860,7 +860,7 @@ function ensureSideDashboardHost() {
     aside = document.createElement("aside");
     aside.id = "side-dashboard";
     aside.className = "side-dashboard";
-    aside.setAttribute("aria-label", "Dashboard summary");
+    aside.setAttribute("aria-label", "Main Page summary");
     aside.innerHTML =
       '<div class="side-dashboard-inner"><div id="side-dashboard-content" class="dashboard-content"></div></div>';
     // Sticky only tracks from where the element sits in flow, so it goes at the
