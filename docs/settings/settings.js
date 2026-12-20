@@ -599,6 +599,65 @@ if ("serviceWorker" in navigator) {
   paint();
 })();
 
+// ===== Settings → Tournament Pop-ups toggle =====
+// The in-app cards a tournament shows: "Match started" / "You're up!", the
+// win/lose result and a player's deck change. Per device, in
+// localStorage.tournamentToastsOff ("1" = off). Match Alerts (above) is the
+// separate switch for system notifications.
+(function initTournamentToastSetting() {
+  const btn = document.getElementById("tournament-toast-btn");
+  const status = document.getElementById("tournament-toast-status");
+  if (!btn || !status) return; // not the settings page
+  const KEY = "tournamentToastsOff";
+  const isOff = () => { try { return localStorage.getItem(KEY) === "1"; } catch (e) { return false; } };
+  function paint() {
+    if (isOff()) {
+      status.textContent = "Off — no pop-ups on this device when a match starts, finishes or a player changes deck.";
+      btn.textContent = "Turn on";
+    } else {
+      status.textContent = "On — a pop-up shows when a match starts, when your match finishes, and when a player changes deck.";
+      btn.textContent = "Turn off";
+    }
+  }
+  btn.addEventListener("click", () => {
+    try {
+      if (isOff()) localStorage.removeItem(KEY);
+      else localStorage.setItem(KEY, "1");
+    } catch (e) {}
+    paint();
+  });
+  paint();
+})();
+
+// ===== Settings → Auto Scoreboard toggle =====
+// On (default): turning the phone sideways opens the scoreboard. Off: it
+// opens only from More → Scoreboard (or a match's Score Match). Per device,
+// localStorage.scoreboardAutoRotate ("off" = off), read by js/scoreboard.js.
+(function initScoreboardAutoSetting() {
+  const btn = document.getElementById("scoreboard-auto-btn");
+  const status = document.getElementById("scoreboard-auto-status");
+  if (!btn || !status) return; // not the settings page
+  const KEY = "scoreboardAutoRotate";
+  const isOff = () => { try { return localStorage.getItem(KEY) === "off"; } catch (e) { return false; } };
+  function paint() {
+    if (isOff()) {
+      status.textContent = "Off — open the scoreboard from More → Scoreboard. Turning the phone sideways does nothing.";
+      btn.textContent = "Turn on";
+    } else {
+      status.textContent = "On — turn the phone sideways to open the scoreboard, or use More → Scoreboard.";
+      btn.textContent = "Turn off";
+    }
+  }
+  btn.addEventListener("click", () => {
+    try {
+      if (isOff()) localStorage.removeItem(KEY);
+      else localStorage.setItem(KEY, "off");
+    } catch (e) {}
+    paint();
+  });
+  paint();
+})();
+
   // ===== Account page (sign in/out + profile: username & photo) =====
   // The Account tab is its own page (/account/); this wires it. settings.js
   // loads on every page, so on non-account pages the elements are absent and

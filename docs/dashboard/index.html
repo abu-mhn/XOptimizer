@@ -62,7 +62,7 @@
   <meta name="theme-color" content="#0a4797">
 
   <title>Dashboard — X Optimizer</title>
-  <link rel="stylesheet" href="style.css?v=b2351431">
+  <link rel="stylesheet" href="style.css?v=227150ca">
 </head>
 
 <body>
@@ -708,6 +708,21 @@
           </div>
         </div>
         <p class="setting-hint">What the desktop side panel shows: the combo and Best Parts carousels, or just the tier list. Hidden on narrow screens.</p>
+
+        <div class="setting-item">
+          <span class="setting-label-text">Tournament planner</span>
+          <div class="setting-dropdown" id="setting-planner-mode">
+            <button type="button" class="setting-dropdown-btn" data-value="simple">
+              <span class="setting-dropdown-text">Default</span>
+              <span class="setting-dropdown-arrow">&#9662;</span>
+            </button>
+            <div class="setting-dropdown-menu hidden">
+              <div class="setting-dropdown-option active" data-value="simple">Default</div>
+              <div class="setting-dropdown-option" data-value="advanced">Advanced</div>
+            </div>
+          </div>
+        </div>
+        <p class="setting-hint">How Create Tournament opens: Default shows the whole planner on one page; Advanced walks through it one step at a time.</p>
       </fieldset>
     </section>
 
@@ -876,12 +891,12 @@
         <label class="manual-score-row">
           <span class="manual-score-name" id="manual-score-name-a"></span>
           <input type="number" id="manual-score-a" class="tournament-name-input manual-score-input"
-                 inputmode="numeric" min="0" step="1" value="0">
+                 inputmode="numeric" min="0" step="1" value="" placeholder="0">
         </label>
         <label class="manual-score-row">
           <span class="manual-score-name" id="manual-score-name-b"></span>
           <input type="number" id="manual-score-b" class="tournament-name-input manual-score-input"
-                 inputmode="numeric" min="0" step="1" value="0">
+                 inputmode="numeric" min="0" step="1" value="" placeholder="0">
         </label>
       </div>
       <div id="manual-score-status" class="swiss-join-status"></div>
@@ -1023,34 +1038,51 @@
       <h2 class="popup-title">Share Tournament</h2>
       <p class="popup-text tournament-share-subtitle" id="tournament-share-subtitle"></p>
 
-      <label class="tournament-name-label" for="share-date-input">Date</label>
-      <input id="share-date-input" type="date" class="tournament-name-input" />
-
-      <label class="tournament-name-label" for="share-time-input">Time</label>
-      <input id="share-time-input" type="time" class="tournament-name-input" />
-
-      <label class="tournament-name-label">Stadium</label>
-      <div class="setting-dropdown share-dropdown" id="share-stadium-input">
-        <button type="button" class="setting-dropdown-btn share-dropdown-btn" data-value="Xtreme">
-          <span class="setting-dropdown-text">Xtreme</span>
-          <span class="setting-dropdown-arrow">&#9662;</span>
-        </button>
-        <div class="setting-dropdown-menu hidden">
-          <div class="setting-dropdown-option" data-value="Xtreme">Xtreme</div>
-          <div class="setting-dropdown-option" data-value="Double Xtreme">Double Xtreme</div>
-          <div class="setting-dropdown-option" data-value="Infinity">Infinity</div>
+      <!-- Date and Time side by side, each with a one-tap "now" fill. -->
+      <div class="share-grid">
+        <div class="share-field">
+          <div class="share-label-row">
+            <label class="tournament-name-label" for="share-date-input">Date</label>
+            <button type="button" class="share-quick" id="share-date-today">Today</button>
+          </div>
+          <input id="share-date-input" type="date" class="tournament-name-input" />
+        </div>
+        <div class="share-field">
+          <div class="share-label-row">
+            <label class="tournament-name-label" for="share-time-input">Time</label>
+            <button type="button" class="share-quick" id="share-time-now">Now</button>
+          </div>
+          <input id="share-time-input" type="time" class="tournament-name-input" />
         </div>
       </div>
 
-      <label class="tournament-name-label">Rule</label>
-      <div class="setting-dropdown share-dropdown" id="share-rule-input">
-        <button type="button" class="setting-dropdown-btn share-dropdown-btn" data-value="Official">
-          <span class="setting-dropdown-text">Official</span>
-          <span class="setting-dropdown-arrow">&#9662;</span>
-        </button>
-        <div class="setting-dropdown-menu hidden">
-          <div class="setting-dropdown-option" data-value="Official">Official</div>
-          <div class="setting-dropdown-option" data-value="Unofficial">Unofficial</div>
+      <div class="share-grid">
+        <div class="share-field">
+          <label class="tournament-name-label">Stadium</label>
+          <div class="setting-dropdown share-dropdown" id="share-stadium-input">
+            <button type="button" class="setting-dropdown-btn share-dropdown-btn" data-value="Xtreme">
+              <span class="setting-dropdown-text">Xtreme</span>
+              <span class="setting-dropdown-arrow">&#9662;</span>
+            </button>
+            <div class="setting-dropdown-menu hidden">
+              <div class="setting-dropdown-option" data-value="Xtreme">Xtreme</div>
+              <div class="setting-dropdown-option" data-value="Double Xtreme">Double Xtreme</div>
+              <div class="setting-dropdown-option" data-value="Infinity">Infinity</div>
+            </div>
+          </div>
+        </div>
+        <div class="share-field">
+          <label class="tournament-name-label">Rule</label>
+          <div class="setting-dropdown share-dropdown" id="share-rule-input">
+            <button type="button" class="setting-dropdown-btn share-dropdown-btn" data-value="Official">
+              <span class="setting-dropdown-text">Official</span>
+              <span class="setting-dropdown-arrow">&#9662;</span>
+            </button>
+            <div class="setting-dropdown-menu hidden">
+              <div class="setting-dropdown-option" data-value="Official">Official</div>
+              <div class="setting-dropdown-option" data-value="Unofficial">Unofficial</div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1072,8 +1104,8 @@
       </div>
 
       <div class="popup-actions">
-        <button type="button" id="tournament-share-submit" class="btn">Share</button>
-        <button type="button" id="tournament-share-cancel" class="btn popup-cancel">Cancel</button>
+        <button type="button" id="tournament-share-submit" class="btn"><img src="assets/icons/diskette.png" alt="" onerror="this.style.display='none'"><span class="btn-label">Save</span></button>
+        <button type="button" id="tournament-share-cancel" class="btn popup-cancel"><img src="assets/icons/exit-button.png" alt="" onerror="this.style.display='none'"><span class="btn-label">Cancel</span></button>
       </div>
     </div>
   </div>
@@ -1176,29 +1208,39 @@
 
   <!-- ================= SWISS ROUNDS POPUP ================= -->
   <div id="swiss-rounds-popup" class="popup-overlay hidden">
-    <div class="popup-card">
+    <div class="popup-card topn-card">
       <h2 class="popup-title">Rounds per Group</h2>
-      <p class="popup-subtitle">How many Swiss rounds should each group play?</p>
-      <div class="swiss-rounds-options swiss-rounds-options-popup">
-        <button type="button" class="swiss-rounds-btn" data-rounds="3">3</button>
-        <button type="button" class="swiss-rounds-btn" data-rounds="4">4</button>
-        <button type="button" class="swiss-rounds-btn" data-rounds="5">5</button>
+      <p class="popup-text topn-intro">How many Swiss rounds should each group play?</p>
+      <div class="topn-label">Rounds</div>
+      <div class="topn-grid swiss-rounds-options" style="--topn-cols:3">
+        <button type="button" class="btn topn-preset topn-size swiss-rounds-btn" data-rounds="3"><span class="topn-size-n">3</span><span class="topn-size-round">rounds</span></button>
+        <button type="button" class="btn topn-preset topn-size swiss-rounds-btn" data-rounds="4"><span class="topn-size-n">4</span><span class="topn-size-round">rounds</span></button>
+        <button type="button" class="btn topn-preset topn-size swiss-rounds-btn" data-rounds="5"><span class="topn-size-n">5</span><span class="topn-size-round">rounds</span></button>
       </div>
-      <button type="button" id="swiss-rounds-cancel" class="btn popup-cancel">Cancel</button>
+      <p class="topn-size-hint" id="swiss-rounds-hint"></p>
+      <div class="popup-actions">
+        <button type="button" id="swiss-rounds-confirm" class="btn">Confirm</button>
+        <button type="button" id="swiss-rounds-cancel" class="btn popup-cancel">Cancel</button>
+      </div>
     </div>
   </div>
 
   <!-- ================= SWISS GROUPS POPUP ================= -->
   <div id="swiss-groups-popup" class="popup-overlay hidden">
-    <div class="popup-card">
+    <div class="popup-card topn-card">
       <h2 class="popup-title">Number of Groups</h2>
-      <p class="popup-subtitle">Split participants into how many Swiss groups? Top finishers from each group feed the Top-8 bracket.</p>
-      <div class="swiss-groups-options swiss-rounds-options-popup">
-        <button type="button" class="swiss-groups-btn swiss-rounds-btn" data-groups="2">2</button>
-        <button type="button" class="swiss-groups-btn swiss-rounds-btn" data-groups="3">3</button>
-        <button type="button" class="swiss-groups-btn swiss-rounds-btn" data-groups="4">4</button>
+      <p class="popup-text topn-intro popup-subtitle">Split participants into how many Swiss groups? Top finishers from each group feed the Top-8 bracket.</p>
+      <div class="topn-label">Groups</div>
+      <div class="topn-grid swiss-groups-options" style="--topn-cols:3">
+        <button type="button" class="btn topn-preset topn-size swiss-groups-btn" data-groups="2"><span class="topn-size-n">2</span><span class="topn-size-round">groups</span></button>
+        <button type="button" class="btn topn-preset topn-size swiss-groups-btn" data-groups="4"><span class="topn-size-n">4</span><span class="topn-size-round">groups</span></button>
+        <button type="button" class="btn topn-preset topn-size swiss-groups-btn" data-groups="8"><span class="topn-size-n">8</span><span class="topn-size-round">groups</span></button>
       </div>
-      <button type="button" id="swiss-groups-cancel" class="btn popup-cancel">Cancel</button>
+      <p class="topn-size-hint" id="swiss-groups-hint"></p>
+      <div class="popup-actions">
+        <button type="button" id="swiss-groups-confirm" class="btn">Confirm</button>
+        <button type="button" id="swiss-groups-cancel" class="btn popup-cancel">Cancel</button>
+      </div>
     </div>
   </div>
 
@@ -1275,16 +1317,16 @@
   <script src="firebase-config.js?v=c078736e"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="data.js?v=e28a894e"></script>
-  <script src="js/core.js?v=dc050717"></script>
+  <script src="js/core.js?v=2698c85d"></script>
   <script src="js/profile-cache.js?v=f342d422"></script>
   <script src="js/auth.js?v=79dc93c1"></script>
   <script src="js/design-gate.js?v=48b34e91"></script>
   <script src="js/achievements.js?v=7687b19f"></script>
-  <script src="js/scoreboard.js?v=026cf94c"></script>
+  <script src="js/scoreboard.js?v=f7d8e76e"></script>
   <script src="calculator/calculator.js?v=dcc85df8"></script>
   <script src="deck/deck.js?v=82cceaf0"></script>
   <script src="library/library.js?v=2fb36e2d"></script>
-  <script src="tournament/tournament.js?v=219be561"></script>
+  <script src="tournament/tournament.js?v=87058327"></script>
   <script src="history/history.js?v=ab309ef3"></script>
   <script src="reel/reel.js?v=01742c97"></script>
   <script type="module" src="battlepass/battlepass-tab.js?v=2d8a341c"></script>

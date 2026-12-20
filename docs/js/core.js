@@ -1098,6 +1098,26 @@ function enableHorizontalDragScroll(el) {
   const menu = document.getElementById("tab-more-menu");
   if (!btn || !menu) return;
   const hint = document.getElementById("tab-more-hint");
+  // Scoreboard — opens the board by hand (js/scoreboard.js), for when the
+  // phone isn't turned sideways or Auto Scoreboard is off in Settings.
+  if (document.getElementById("scoreboard-overlay") && !menu.querySelector('[data-mode="scoreboard"]')) {
+    const sb = document.createElement("a");
+    sb.className = "tab tab-more-item";
+    sb.setAttribute("role", "menuitem");
+    sb.setAttribute("tabindex", "0");
+    sb.setAttribute("aria-label", "Scoreboard");
+    sb.dataset.mode = "scoreboard";
+    sb.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" style="width:18px;height:18px;"><path d="M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm1 2v10h7V7H4zm9 0v10h7V7h-7zM6 10h3v4H6v-4zm9 0h3v4h-3v-4z"/></svg><span class="tab-label">Scoreboard</span>';
+    const go = e => {
+      e.preventDefault();
+      menu.classList.add("hidden");
+      btn.setAttribute("aria-expanded", "false");
+      if (typeof window.openScoreboardManual === "function") window.openScoreboardManual();
+    };
+    sb.addEventListener("click", go);
+    sb.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") go(e); });
+    (hint ? hint.after(sb) : menu.prepend(sb));
+  }
   const items = Array.from(menu.querySelectorAll(".tab-more-item"));
   const visibleItems = () => items.filter(i => !i.classList.contains("hidden"));
 

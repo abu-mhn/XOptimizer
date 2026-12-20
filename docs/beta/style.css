@@ -26785,3 +26785,6 @@ body.dark-mode .home-open-list li.is-subhost a {
 
 /* More → Scoreboard is a button, not a link: match the link tiles. */
 button.bottom-sheet-item { font: inherit; font-size: 0.72rem; cursor: pointer; }
+
+/* Viewers: a live match card opens the Live screen */
+.swiss-match-card-watch { cursor: pointer; }

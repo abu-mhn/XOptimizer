@@ -46,6 +46,305 @@ let scoreboardSaveCallback = null;
 
   if (!overlay) return;
 
+  // ---- Live camera (tournament matches) ----
+  // The caller passes opts.liveCam = { start() -> Promise<MediaStream>, stop() }
+  // when the match can be streamed to the Calling Monitor (tournament.js does
+  // the streaming). The board only shows the Live button and a small preview
+  // so the judge can aim the phone at the stadium.
+  let liveCamCtl = null;
+  let liveCamOn = false;
+  let liveCamBusy = false;
+  // Starting the camera (permission prompt, camera hand-off) can make Android
+  // drop fullscreen / the landscape lock for a moment, which fires a
+  // "turned to portrait" event. Until this time, the orientation handler
+  // waits and re-checks instead of closing the board and resetting the match.
+  let sbOrientGraceUntil = 0;
+  const liveBtn = document.createElement("button");
+  liveBtn.type = "button";
+  liveBtn.id = "sb-live";
+  liveBtn.className = "scoreboard-reset sb-live hidden";
+  liveBtn.title = "Show this camera on the Calling Monitor";
+  liveBtn.setAttribute("aria-label", "Show this camera live on the Calling Monitor");
+  liveBtn.setAttribute("aria-pressed", "false");
+  liveBtn.innerHTML = '<span class="sb-live-dot" aria-hidden="true"></span><span class="sb-live-text">Live</span>';
+  overlay.querySelector(".scoreboard-divider")?.appendChild(liveBtn);
+  // The preview is also the way into the instant replay: tap it to look back
+  // at the last moments (a finish the judge wants to check).
+  const livePreviewWrap = document.createElement("button");
+  livePreviewWrap.type = "button";
+  livePreviewWrap.className = "sb-live-preview hidden";
+  livePreviewWrap.title = "Tap to replay the last moments";
+  livePreviewWrap.setAttribute("aria-label", "Replay the last moments");
+  const livePreview = document.createElement("video");
+  livePreview.className = "sb-live-preview-video";
+  livePreview.muted = true;
+  livePreview.autoplay = true;
+  livePreview.playsInline = true;
+  livePreview.setAttribute("playsinline", "");
+  livePreview.setAttribute("aria-hidden", "true");
+  livePreviewWrap.appendChild(livePreview);
+  livePreviewWrap.insertAdjacentHTML("beforeend", '<span class="sb-live-preview-hint" aria-hidden="true">&#x27F2; Replay</span>');
+  overlay.appendChild(livePreviewWrap);
+
+  // ---- Instant replay ----
+  // While Live is on, the phone keeps the recent video on the device (nothing
+  // is uploaded). Two recorders run 30s apart and each starts over every 60s,
+  // so at any moment one of them holds at least the last 30s. A replay takes
+  // whatever the older one has so far, which is a complete, playable file.
+  const REPLAY_SEG_MS = 60000;
+  const REPLAY_STAGGER_MS = 30000;
+  const REPLAY_LEAD_S = 10;        // replay starts this many seconds before now
+  const REPLAY_RATES = [1, 0.5, 0.25];
+  let replayStream = null;
+  let replaySlots = [];
+  let replayStaggerTimer = null;
+  let replayUrl = null;
+
+  function replayMime() {
+    if (typeof MediaRecorder !== "function") return null;
+    const types = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
+    for (const t of types) {
+      try { if (MediaRecorder.isTypeSupported(t)) return t; } catch (e) {}
+    }
+    return "";
+  }
+  function startReplaySlot(i) {
+    if (!replayStream) return;
+    const mime = replayMime();
+    if (mime === null) return;
+    let rec;
+    try {
+      rec = new MediaRecorder(replayStream, mime ? { mimeType: mime, videoBitsPerSecond: 2500000 } : undefined);
+    } catch (e) { return; }
+    const slot = { rec, chunks: [], startedAt: Date.now(), timer: null, waiters: [] };
+    rec.ondataavailable = (e) => {
+      if (e.data && e.data.size) slot.chunks.push(e.data);
+      const w = slot.waiters.splice(0);
+      w.forEach(fn => fn());
+    };
+    try { rec.start(1000); } catch (e) { return; }
+    slot.timer = setTimeout(() => {
+      try { rec.ondataavailable = null; rec.stop(); } catch (e) {}
+      startReplaySlot(i);
+    }, REPLAY_SEG_MS);
+    replaySlots[i] = slot;
+  }
+  function startReplayBuffer(stream) {
+    stopReplayBuffer();
+    if (typeof MediaRecorder !== "function") return;
+    replayStream = stream;
+    startReplaySlot(0);
+    replayStaggerTimer = setTimeout(() => startReplaySlot(1), REPLAY_STAGGER_MS);
+  }
+  function stopReplayBuffer() {
+    clearTimeout(replayStaggerTimer);
+    replaySlots.forEach(sl => {
+      if (!sl) return;
+      clearTimeout(sl.timer);
+      try { sl.rec.ondataavailable = null; if (sl.rec.state !== "inactive") sl.rec.stop(); } catch (e) {}
+    });
+    replaySlots = [];
+    replayStream = null;
+  }
+  // The recording so far from the recorder that has been running longest.
+  function captureReplay() {
+    return new Promise(resolve => {
+      const sl = replaySlots.filter(x => x && x.rec.state === "recording")
+        .sort((a, b) => a.startedAt - b.startedAt)[0];
+      if (!sl) { resolve(null); return; }
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        resolve(sl.chunks.length ? new Blob(sl.chunks, { type: sl.rec.mimeType || "video/webm" }) : null);
+      };
+      sl.waiters.push(finish);
+      try { sl.rec.requestData(); } catch (e) { finish(); }
+      setTimeout(finish, 700);
+    });
+  }
+
+  const replayEl = document.createElement("div");
+  replayEl.className = "sb-replay hidden";
+  replayEl.innerHTML =
+    '<video class="sb-replay-video" playsinline muted></video>' +
+    '<div class="sb-replay-top">' +
+      '<span class="sb-replay-tag">REPLAY</span>' +
+      '<span class="sb-replay-time">&minus;0.0s</span>' +
+      '<button type="button" class="sb-replay-close">Back to live &times;</button>' +
+    '</div>' +
+    '<div class="sb-replay-bar">' +
+      '<input type="range" class="sb-replay-seek" min="0" max="1000" value="1000" aria-label="Replay position">' +
+      '<div class="sb-replay-btns">' +
+        '<button type="button" data-skip="-5">&minus;5s</button>' +
+        '<button type="button" data-skip="-1">&minus;1s</button>' +
+        '<button type="button" class="sb-replay-play" aria-label="Play or pause">&#10074;&#10074;</button>' +
+        '<button type="button" data-skip="1">+1s</button>' +
+        '<button type="button" class="sb-replay-rate" aria-label="Playback speed">1&times;</button>' +
+      '</div>' +
+    '</div>';
+  overlay.appendChild(replayEl);
+  const rv = replayEl.querySelector(".sb-replay-video");
+  const rSeek = replayEl.querySelector(".sb-replay-seek");
+  const rTime = replayEl.querySelector(".sb-replay-time");
+  const rPlay = replayEl.querySelector(".sb-replay-play");
+  const rRate = replayEl.querySelector(".sb-replay-rate");
+  let rSeeking = false;
+  const replayOpen = () => !replayEl.classList.contains("hidden");
+
+  // Recorded files carry no length, so the browser reports Infinity until it
+  // has been made to scan to the end once.
+  function whenReplayDuration() {
+    return new Promise(resolve => {
+      if (isFinite(rv.duration) && rv.duration > 0) { resolve(); return; }
+      let done = false;
+      const fin = () => { if (done) return; done = true; rv.removeEventListener("durationchange", on); resolve(); };
+      const on = () => { if (isFinite(rv.duration) && rv.duration > 0) fin(); };
+      rv.addEventListener("durationchange", on);
+      try { rv.currentTime = 1e101; } catch (e) {}
+      setTimeout(fin, 2000);
+    });
+  }
+  function replayDur() { return isFinite(rv.duration) && rv.duration > 0 ? rv.duration : 0; }
+  function paintReplay() {
+    const d = replayDur();
+    const t = Math.min(rv.currentTime || 0, d);
+    rTime.textContent = "\u2212" + Math.max(0, d - t).toFixed(1) + "s";
+    if (!rSeeking) rSeek.value = d ? String(Math.round((t / d) * 1000)) : "1000";
+    rPlay.innerHTML = rv.paused ? "&#9654;" : "&#10074;&#10074;";
+  }
+  ["timeupdate", "play", "pause", "seeked", "ended"].forEach(ev => rv.addEventListener(ev, paintReplay));
+
+  function openReplay() {
+    if (replayOpen()) return;
+    livePreviewWrap.classList.add("is-busy");
+    captureReplay().then(blob => {
+      livePreviewWrap.classList.remove("is-busy");
+      if (!blob) {
+        alert(typeof MediaRecorder === "function"
+          ? "Nothing recorded yet. Give it a second, then tap again."
+          : "Replay isn't supported in this browser.");
+        return;
+      }
+      if (replayUrl) URL.revokeObjectURL(replayUrl);
+      replayUrl = URL.createObjectURL(blob);
+      rv.playbackRate = 1;
+      rRate.innerHTML = "1&times;";
+      rv.src = replayUrl;
+      replayEl.classList.remove("hidden");
+      rv.addEventListener("loadedmetadata", function once() {
+        rv.removeEventListener("loadedmetadata", once);
+        whenReplayDuration().then(() => {
+          const d = replayDur();
+          rv.currentTime = Math.max(0, d - REPLAY_LEAD_S);
+          const p = rv.play();
+          if (p && p.catch) p.catch(() => {});
+          paintReplay();
+        });
+      });
+    });
+  }
+  function closeReplay() {
+    if (!replayOpen()) return;
+    try { rv.pause(); } catch (e) {}
+    rv.removeAttribute("src");
+    try { rv.load(); } catch (e) {}
+    if (replayUrl) { URL.revokeObjectURL(replayUrl); replayUrl = null; }
+    replayEl.classList.add("hidden");
+  }
+  livePreviewWrap.addEventListener("click", (e) => { e.stopPropagation(); if (liveCamOn) openReplay(); });
+  // Taps on the replay never reach the board underneath.
+  ["click", "pointerdown", "touchstart"].forEach(ev =>
+    replayEl.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
+  replayEl.querySelector(".sb-replay-close").addEventListener("click", closeReplay);
+  rPlay.addEventListener("click", () => {
+    const d = replayDur();
+    if (rv.ended || (d && rv.currentTime >= d - 0.05)) rv.currentTime = Math.max(0, d - REPLAY_LEAD_S);
+    const p = rv.paused ? rv.play() : (rv.pause(), null);
+    if (p && p.catch) p.catch(() => {});
+  });
+  replayEl.querySelectorAll("[data-skip]").forEach(b => b.addEventListener("click", () => {
+    const d = replayDur();
+    rv.currentTime = Math.min(d, Math.max(0, (rv.currentTime || 0) + Number(b.getAttribute("data-skip"))));
+  }));
+  rRate.addEventListener("click", () => {
+    const i = REPLAY_RATES.indexOf(rv.playbackRate);
+    const r = REPLAY_RATES[(i + 1) % REPLAY_RATES.length];
+    rv.playbackRate = r;
+    rRate.innerHTML = r + "&times;";
+  });
+  rSeek.addEventListener("input", () => {
+    rSeeking = true;
+    const d = replayDur();
+    if (d) rv.currentTime = (Number(rSeek.value) / 1000) * d;
+  });
+  rSeek.addEventListener("change", () => { rSeeking = false; paintReplay(); });
+
+  function paintLiveCam() {
+    liveBtn.classList.toggle("hidden", !liveCamCtl);
+    liveBtn.classList.toggle("is-on", liveCamOn);
+    liveBtn.classList.toggle("is-busy", liveCamBusy);
+    liveBtn.setAttribute("aria-pressed", liveCamOn ? "true" : "false");
+    liveBtn.querySelector(".sb-live-text").textContent = liveCamBusy ? "Starting\u2026" : "Live";
+    livePreviewWrap.classList.toggle("hidden", !liveCamOn);
+  }
+  function stopBoardLiveCam() {
+    if (liveCamCtl && (liveCamOn || liveCamBusy)) { try { liveCamCtl.stop(); } catch (e) {} }
+    liveCamOn = false;
+    liveCamBusy = false;
+    closeReplay();
+    stopReplayBuffer();
+    livePreview.srcObject = null;
+    paintLiveCam();
+  }
+  // A new match (or none) on the board: whatever was streaming stops.
+  function setBoardLiveCam(ctl) {
+    stopBoardLiveCam();
+    liveCamCtl = ctl && typeof ctl.start === "function" ? ctl : null;
+    paintLiveCam();
+  }
+  liveBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (!liveCamCtl || liveCamBusy) return;
+    if (liveCamOn) { stopBoardLiveCam(); return; }
+    const ctl = liveCamCtl;
+    liveCamBusy = true;
+    sbOrientGraceUntil = Date.now() + 15000;
+    paintLiveCam();
+    // Once the camera has settled, give the phone a moment to rotate back,
+    // and take the landscape lock back if Android dropped it.
+    const settle = () => {
+      sbOrientGraceUntil = Date.now() + 2500;
+      if (typeof window.__sbRelock === "function") window.__sbRelock();
+      if (typeof window.__sbSyncExit === "function") window.__sbSyncExit();
+    };
+    ctl.start().then(stream => {
+      settle();
+      if (liveCamCtl !== ctl || !liveCamBusy) return; // board moved on meanwhile
+      liveCamBusy = false;
+      liveCamOn = true;
+      livePreview.srcObject = stream;
+      startReplayBuffer(stream);
+      const p = livePreview.play();
+      if (p && p.catch) p.catch(() => {});
+      paintLiveCam();
+    }).catch(err => {
+      settle();
+      if (liveCamCtl !== ctl) return;
+      liveCamBusy = false;
+      paintLiveCam();
+      if (err && err.message === "cancelled") return;
+      const blocked = err && (err.name === "NotAllowedError" || err.name === "SecurityError");
+      alert(blocked
+        ? "Camera blocked. Allow camera access for this site, then tap Live again."
+        : (err && err.message === "unsupported")
+          ? "This browser can't stream the camera."
+          : (err && err.name === "NotFoundError")
+            ? "No camera found on this device."
+            : "Couldn't start the camera. Check your connection and try again.");
+    });
+  });
+
   // Neutral silhouette shown until a real photo resolves (or kept for
   // accounts with no photo). Matches the placeholder used elsewhere.
   const SB_AVATAR_PH = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%2321262d'/%3E%3Ccircle cx='32' cy='24' r='12' fill='%23484f58'/%3E%3Cpath d='M11 57c0-12 10-20 21-20s21 8 21 20z' fill='%23484f58'/%3E%3C/svg%3E";
@@ -623,6 +922,7 @@ let scoreboardSaveCallback = null;
       // one first. The gate would fade the board out mid-blast, so it waits
       // for the duel to finish. Parked in prestartTimers, so a Reset or any
       // other re-arm in the meantime cancels it instead of arming twice.
+      // On Deep Sea, a shark swims in and eats the old number instead.
       const duelMs = after > before ? (playWizardDuel(side) || playSharkBite(side, before)) : 0;
       if (duelMs && prestartEnabled && !prestartSkipped) {
         clearPrestartTimers();
@@ -1193,6 +1493,7 @@ let scoreboardSaveCallback = null;
     scoreboardCancelCallback = null; // saved, so the dismiss hook must not fire
     closeBtn.classList.add("hidden");
     scoreboardScoreChange = null; // stop pushing live score once the match is saved
+    setBoardLiveCam(null); // match is over, so is the stream
     if (cb) {
       // Re-key to original m.a/m.b order if the user swapped sides.
       const out = swapped
@@ -1203,10 +1504,16 @@ let scoreboardSaveCallback = null;
     pendingResetOnPortrait = true;
     // Desktop: no portrait tilt will follow, so hide + reset the modal now.
     if (!isMobile && desktopModalOpen) closeScoreboardDesktopModal();
-    // Mobile: if we're the ones holding the screen in landscape, let go — the
-    // reset above is driven by a tilt back to portrait, which a locked screen
-    // would never deliver.
-    if (isMobile && orientationLocked) releaseLandscape();
+    // Mobile: the match is saved, so close the board right away, same as the
+    // exit button does. Waiting for a tilt back to portrait left the board up
+    // with its check button gone, which read as stuck (and a rotation-locked
+    // phone never sends that tilt at all).
+    if (isMobile) {
+      releaseLandscape();
+      overlay.classList.add("hidden");
+      pendingResetOnPortrait = false;
+      if (typeof window.resetScoreboardToDefault === "function") window.resetScoreboardToDefault();
+    }
   });
 
   const isLandscape = () => screen.orientation ? screen.orientation.type.startsWith("landscape") : window.innerWidth > window.innerHeight;
@@ -1235,6 +1542,32 @@ let scoreboardSaveCallback = null;
 
   // True while we're holding the screen in landscape ourselves.
   let orientationLocked = false;
+
+  // Settings → Auto Scoreboard. On (default): turning the phone sideways
+  // opens the board. Off: it opens only from More → Scoreboard, or when a
+  // match asks for it (Score Match, a Battle Royale prompt).
+  const autoRotateOn = () => {
+    try { return localStorage.getItem("scoreboardAutoRotate") !== "off"; } catch (e) { return true; }
+  };
+
+  // True while the board was opened on purpose (More → Scoreboard, or a
+  // match's Score Match). Such a board stays up when the phone is turned
+  // back upright — in the portrait layout, score intact — and closes with ✕.
+  let sbManualOpen = false;
+
+  // Rotate the board to match the screen's shape, whatever the device says it
+  // is. A phone in Chrome's "Desktop site" mode, or a narrow browser window,
+  // reports a desktop and takes the desktop path — where nothing rotated, so
+  // a board opened from More sat upright on a tall screen. Set by a hand
+  // open; while it's set, a tall screen gets the rotated (sideways) board and
+  // a wide one the normal board, following every resize / turn.
+  let sbRotateWanted = false;
+  const viewportTall = () => window.innerHeight > window.innerWidth;
+  function syncRotation() {
+    if (!sbRotateWanted || overlay.classList.contains("hidden")) return;
+    overlay.classList.toggle("scoreboard-portrait", viewportTall());
+  }
+  window.addEventListener("resize", syncRotation);
 
   // Set when the user chooses "Show anyway" from the rotate prompt: the board
   // is shown in portrait for this match instead of waiting on a tilt.
@@ -1317,7 +1650,21 @@ let scoreboardSaveCallback = null;
         orientationLocked = true;
         exitBtn?.classList.remove("hidden");
       })
-      .catch(() => exitFullscreen()); // refused — undo the fullscreen, tilt still works
+      .catch(() => { exitFullscreen(); syncMobileExit(); }); // refused — undo the fullscreen, tilt still works
+  };
+
+  // Phones: the ✕ (exit without saving) shows whenever a match is loaded on
+  // the board — however the board got sideways (tilted by hand, our lock, or
+  // a lock Android dropped when the camera started). Tilting back to portrait
+  // still works as well. Only showing it after our own lock succeeded left
+  // the board with no Cancel button some of the time.
+  const syncMobileExit = () => {
+    if (!isMobile || !exitBtn) return;
+    // Any board on screen gets the ✕ — the standalone one too, so a board
+    // opened from More always has a way out.
+    const show = !!scoreboardSaveCallback || orientationLocked || portraitOverride ||
+      sbManualOpen || !overlay.classList.contains("hidden");
+    exitBtn.classList.toggle("hidden", !show);
   };
 
   // Hand orientation control back to the phone and drop out of fullscreen.
@@ -1343,6 +1690,7 @@ let scoreboardSaveCallback = null;
     swapped = false;
     scoreboardScoreChange = null;
     scoreboardCancelCallback = null;
+    setBoardLiveCam(null);
     updateDisplay();
     closeBtn?.classList.add("hidden");
     // Back to the standalone board, which does want the gate — otherwise a
@@ -1354,6 +1702,8 @@ let scoreboardSaveCallback = null;
     // request, nor the portrait fallback should outlive it.
     portraitOverride = false;
     awaitingRotate = false;
+    sbManualOpen = false;
+    sbRotateWanted = false;
     overlay?.classList.remove("scoreboard-portrait");
     hideRotateHint();
   };
@@ -1386,6 +1736,8 @@ let scoreboardSaveCallback = null;
     updateDisplay();
     scoreboardSaveCallback = typeof onSave === "function" ? onSave : null;
     closeBtn?.classList.toggle("hidden", !scoreboardSaveCallback);
+    // Only a match with a save target can go live on camera.
+    setBoardLiveCam(scoreboardSaveCallback && opts ? opts.liveCam : null);
     // Set before arming, since arming is what reads it.
     prestartEnabled = !(opts && opts.skipPrestart);
     prestartSkipped = false;
@@ -1395,7 +1747,9 @@ let scoreboardSaveCallback = null;
     // the orientation handler shows it on the next tilt. Desktop has no tilt —
     // openScoreboard reveals the board as a modal popup itself (below).
     if (isMobile) {
-      if (isLandscape()) {
+      // A silent arm (Battle Royale) doesn't pop the board up on its own when
+      // Auto Scoreboard is off — the judge opens it from More.
+      if (isLandscape() && (autoRotateOn() || sbManualOpen)) {
         overlay.classList.remove("hidden");
         overlay.classList.remove("scoreboard-portrait");
         hideRotateHint();
@@ -1426,6 +1780,8 @@ let scoreboardSaveCallback = null;
   }
   function closeScoreboardDesktopModal() {
     overlay.classList.add("hidden");
+    overlay.classList.remove("scoreboard-portrait");
+    sbRotateWanted = false;
     desktopModalOpen = false;
     exitBtn?.classList.add("hidden");
     pendingResetOnPortrait = false;
@@ -1438,6 +1794,8 @@ let scoreboardSaveCallback = null;
   // by tilting to landscape; on desktop openScoreboard shows it as a modal
   // popup directly (no tilt / fullscreen needed).
   window.openScoreboard = function (nameA, nameB, onSave, initialA, initialB, onScoreChange, onCancel, opts) {
+    // Asked for by a tap (Score Match), so it counts as opened on purpose.
+    if (isMobile) sbManualOpen = true;
     setupScoreboard(nameA, nameB, onSave, initialA, initialB, onScoreChange, onCancel, opts);
     if (isMobile) {
       // Already landscape? setupScoreboard has revealed it. Otherwise rotate
@@ -1451,8 +1809,15 @@ let scoreboardSaveCallback = null;
         awaitingRotate = true;
         showRotateHint();
       }
+      syncMobileExit();
     } else {
       openScoreboardDesktopModal();
+      // A touch screen that reports as a desktop (a phone on "Desktop site")
+      // still gets the board turned to match a tall screen.
+      if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) {
+        sbRotateWanted = true;
+        syncRotation();
+      }
     }
   };
 
@@ -1509,6 +1874,7 @@ let scoreboardSaveCallback = null;
   // Escape is the keyboard equivalent of the same button. No-op on mobile /
   // when no modal is open.
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && replayOpen()) { closeReplay(); return; }
     if (e.key !== "Escape" || !desktopModalOpen) return;
     dismissScoreboardDesktopModal();
   });
@@ -1557,8 +1923,50 @@ let scoreboardSaveCallback = null;
     return true;
   };
 
+  window.__sbSyncExit = () => syncMobileExit();
+
+  // More → Scoreboard. Opens whatever is on the board — a match that's
+  // loaded, or the standalone board — without waiting for a tilt. Sideways
+  // when the phone allows (Android), otherwise straight away upright.
+  window.openScoreboardManual = function () {
+    sbRotateWanted = true;
+    if (!isMobile) { openScoreboardDesktopModal(); syncRotation(); return; }
+    sbManualOpen = true;
+    awaitingRotate = false;
+    hideRotateHint();
+    overlay.classList.remove("hidden");
+    if (isLandscape()) {
+      portraitOverride = false;
+      overlay.classList.remove("scoreboard-portrait");
+      enterFullscreen();
+    } else {
+      portraitOverride = true;
+      overlay.classList.add("scoreboard-portrait");
+      tryLockLandscape();
+    }
+    syncRotation();
+    syncMobileExit();
+  };
+
+  // Re-take the landscape lock after the camera starts (see sbOrientGraceUntil).
+  window.__sbRelock = () => {
+    if (!isMobile || overlay.classList.contains("hidden")) return;
+    if (orientationLocked && screen.orientation && screen.orientation.lock) {
+      Promise.resolve().then(() => screen.orientation.lock("landscape")).catch(() => {});
+    }
+  };
+
   if (isMobile) {
+    let orientRecheck = null;
     const handleOrientation = () => {
+      clearTimeout(orientRecheck);
+      // Portrait during the camera grace window: not a real "turned away".
+      // Check again shortly; only close if it's still portrait after it ends.
+      if (!isLandscape() && !portraitOverride && Date.now() < sbOrientGraceUntil &&
+          !overlay.classList.contains("hidden")) {
+        orientRecheck = setTimeout(handleOrientation, Math.min(1000, sbOrientGraceUntil - Date.now() + 50));
+        return;
+      }
       const armed = scoreboardEnabled || !!scoreboardSaveCallback;
       if (!armed) {
         overlay.classList.add("hidden");
@@ -1570,6 +1978,12 @@ let scoreboardSaveCallback = null;
         return;
       }
       if (isLandscape()) {
+        // Auto Scoreboard off: a tilt alone doesn't open the board. It still
+        // switches to landscape when it was opened on purpose or asked for.
+        if (!autoRotateOn() && !sbManualOpen && !awaitingRotate && !portraitOverride &&
+            overlay.classList.contains("hidden")) {
+          return;
+        }
         // Rotating is what the prompt asked for, so it's done — and the real
         // landscape board replaces the portrait layout.
         awaitingRotate = false;
@@ -1578,33 +1992,42 @@ let scoreboardSaveCallback = null;
         overlay.classList.remove("scoreboard-portrait");
         overlay.classList.remove("hidden");
         enterFullscreen();
+        syncMobileExit();
       } else if (portraitOverride) {
         // They chose to score in portrait — leave the board up on a tilt back.
         hideRotateHint();
       } else {
+        // Just saved: close and clear, as before.
+        if (pendingResetOnPortrait) {
+          pendingResetOnPortrait = false;
+          overlay.classList.add("hidden");
+          hideRotateHint();
+          releaseLandscape();
+          if (typeof window.resetScoreboardToDefault === "function") {
+            window.resetScoreboardToDefault();
+          }
+          return;
+        }
+        // Opened on purpose: stay up in the portrait layout, score and all.
+        // ✕ is the way out.
+        if (sbManualOpen && !overlay.classList.contains("hidden")) {
+          portraitOverride = true;
+          overlay.classList.add("scoreboard-portrait");
+          hideRotateHint();
+          orientationLocked = false;
+          syncMobileExit();
+          return;
+        }
         overlay.classList.add("hidden");
         // Only while an open request is outstanding. Tilting back to portrait
         // after finishing or exiting a match must not re-raise it.
         if (awaitingRotate) showRotateHint(); else hideRotateHint();
         releaseLandscape();
-        // Tilting away ends the match. The gate goes back up so the next tilt
-        // starts at Ready with a fresh countdown rather than dropping onto a
-        // live board — and a countdown that was running when the phone turned
-        // can't fire against a hidden board.
-        //
-        // The score goes back to 0-0 with it: turning away is treated as
-        // abandoning the attempt, not pausing it, so the board that comes
-        // back is a clean one. The match context (names, save target) is
-        // kept — it's the same fixture, started again.
-        resetMatch();
-        // Now-in-portrait: if the user just saved a match, clear the match
-        // context so the next tilt shows the default board.
-        if (pendingResetOnPortrait) {
-          pendingResetOnPortrait = false;
-          if (typeof window.resetScoreboardToDefault === "function") {
-            window.resetScoreboardToDefault();
-          }
-        }
+        // Turning away PAUSES the board; it no longer wipes the score. The
+        // next tilt brings back the same names and the same score. Only a
+        // countdown caught mid-way is put back to Ready, so it can't fire
+        // against a hidden board.
+        if (countdownRunning) armPrestart();
       }
     };
     overlay.addEventListener("touchstart", () => {

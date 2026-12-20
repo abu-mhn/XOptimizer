@@ -773,6 +773,148 @@ function clearSwissMatchLiveScore(matchId) {
   }
 }
 
+// ===== Browse other tournaments without leaving =====
+// "Leave" during registration also cancels your registration, so it was the
+// wrong way to go and look at another tournament. Browse just steps out: the
+// room isn't left, nothing is removed, and tapping the tournament again (or
+// its link) takes you straight back in with the same role.
+function renderSwissBrowseButton() {
+  if (!swissEditCode || swissArchiveView || swissIsHost || isSwissAdmin()) return "";
+  return `<button type="button" id="swiss-browse" class="btn btn-icon-sm" aria-label="Browse other tournaments" title="See other tournaments — you stay registered in this one"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span class="swiss-toolbar-btn-label">Browse</span></button>`;
+}
+function browseOtherTournaments() {
+  disconnectSwissRoom();
+  saveJoinedRoom(null);
+  localStorage.setItem(SWISS_KEY, JSON.stringify({ groups: null, matches: {}, groupRounds: [] }));
+  renderSwiss();
+  document.querySelector('.tournament-sub-tab[data-tournament-view="hosting"]')?.click();
+  if (typeof refreshOpenTournamentRooms === "function") refreshOpenTournamentRooms();
+  if (typeof refreshMyTournaments === "function") refreshMyTournaments();
+}
+
+// Tapping a tournament you're already registered in (by account name, or by
+// this device for a guest) takes you straight back in as a player — no join
+// choice, and no second registration for a guest.
+function joinIfRegistered(room, otherwise) {
+  const db = initFirebase();
+  if (!db || !room || !room.editCode) { otherwise(); return; }
+  const owned = (typeof loadDeviceOwnedRegIds === "function") ? loadDeviceOwnedRegIds(room.editCode) : [];
+  const lower = ((window.getCurrentUsername && window.getCurrentUsername()) || "").trim().toLowerCase();
+  if (!owned.length && !lower) { otherwise(); return; }
+  db.ref("swissRooms/" + room.editCode + "/registrants").once("value").then(snap => {
+    const regs = snap.val() || {};
+    const mine = owned.some(id => !!regs[id]) || (!!lower && Object.keys(regs).some(id => {
+      const g = regs[id];
+      return g && typeof g.name === "string" && g.name.trim().toLowerCase() === lower;
+    }));
+    if (mine) joinTournamentAsParticipant(room); else otherwise();
+  }).catch(otherwise);
+}
+
+// ===== Tournament links (#join=<code>) =====
+//
+// A shared link opens THAT tournament, whatever this device was in before —
+// no Leave needed first. It used to work by tapping the tournament's card in
+// the Open Tournaments list, but that list is hidden while you're inside a
+// tournament, so the link found nothing and the page reconnected you to the
+// previous one instead.
+//
+// Now the room is read straight from the database and the role decided here:
+//   host → host · named sub-host → co-host · already registered → participant
+//   · private room → its code prompt · registration closed → viewer
+//   · registration open → the usual Participant / Viewer choice.
+// The previous tournament isn't left (registrations stay), only switched away
+// from. A tournament that has finished opens its Past results.
+//
+// Read once at load, before anything strips the hash, so initSwissRoomOnLoad
+// knows not to reconnect the old room over the top of it.
+var swissLinkCode = (function () {
+  try {
+    const m = /^#join=([^&]+)/.exec(location.hash || "");
+    return m ? decodeURIComponent(m[1]) : null;
+  } catch (e) { return null; }
+})();
+
+function whenAuthKnownOnce(fn) {
+  if (typeof window.onAuthChange !== "function") { fn(); return; }
+  let done = false;
+  window.onAuthChange(() => { if (done) return; done = true; fn(); });
+}
+
+function openTournamentFromLink(code, onSettled) {
+  const settle = () => { if (typeof onSettled === "function") onSettled(); };
+  if (!code) { settle(); return; }
+  const db = (typeof firebaseReady === "function" && firebaseReady()) ? initFirebase() : null;
+  if (!db) { settle(); return; }
+  const goHosting = () => {
+    document.querySelector('.tournament-sub-tab[data-tournament-view="hosting"]')?.click();
+  };
+  // Already in this one (or about to reconnect to it): nothing to switch.
+  const ptr = (typeof loadJoinedRoom === "function") ? loadJoinedRoom() : null;
+  if (swissEditCode === code || (ptr && ptr.editCode === code)) {
+    swissLinkCode = null; goHosting(); settle(); return;
+  }
+  whenAuthKnownOnce(() => {
+    Promise.all([
+      db.ref("swissRooms/" + code).once("value").then(s => s.val()).catch(() => undefined),
+      db.ref("pastTournaments/" + code).once("value").then(s => s.val()).catch(() => null)
+    ]).then(([r, past]) => {
+      swissLinkCode = null;
+      settle();
+      if (r === undefined) { alert("Couldn't open that tournament just now. Check your connection and try the link again."); return; }
+      const finished = r && typeof isTournamentComplete === "function" && isTournamentComplete(r);
+      if (!r || finished) {
+        if (past && typeof openArchivedTournament === "function") {
+          document.querySelector('.tournament-sub-tab[data-tournament-view="past"]')?.click();
+          openArchivedTournament(past);
+        } else {
+          alert("That tournament has ended or no longer exists.");
+        }
+        return;
+      }
+      const room = {
+        editCode: code,
+        viewCode: r.viewCode || null,
+        name: r.tournamentName || "",
+        mode: r.mode || "swiss",
+        pairing: r.pairing || null,
+        topN: r.topN || null,
+        phase: r.phase || null,
+        hostUid: r.hostUid || null,
+        subHosts: r.subHosts || {},
+        visibility: r.visibility === "closed" ? "closed" : "open",
+        maxParticipants: r.maxParticipants || null,
+        eventDetails: r.eventDetails || null,
+        registrantCount: Object.keys(r.registrants || {}).length,
+        createdAt: r.createdAt || null
+      };
+      // Host / named sub-host: straight in with their rights.
+      if (isCurrentUserRoomHost(room)) {
+        if (typeof markRoomHosted === "function") markRoomHosted(code);
+        joinTournamentAsCoHost(room); return;
+      }
+      const uname = (window.getCurrentUsername && window.getCurrentUsername()) || "";
+      if (uname && room.subHosts[subHostKey(uname)]) { joinTournamentAsCoHost(room); return; }
+      // Already registered (by account name, or by this device for a guest):
+      // keep their participant access.
+      const regs = r.registrants || {};
+      const owned = (typeof loadDeviceOwnedRegIds === "function") ? loadDeviceOwnedRegIds(code) : [];
+      const lower = uname.trim().toLowerCase();
+      const registered = owned.some(id => !!regs[id]) || (!!lower && Object.keys(regs).some(id => {
+        const g = regs[id];
+        return g && typeof g.name === "string" && g.name.trim().toLowerCase() === lower;
+      }));
+      if (registered) { joinTournamentAsParticipant(room); return; }
+      // Private room: its code is still asked for, as in the lobby.
+      if (room.visibility === "closed") { showClosedRoomCodePrompt(room); return; }
+      // Registration closed: watch it.
+      if (room.phase === "running") { joinTournamentAsViewer(room); return; }
+      // Registration open: the normal choice (register, or just watch).
+      openJoinChoicePopup(room);
+    });
+  });
+}
+
 function initSwissRoomOnLoad() {
   // A finished tournament shouldn't reopen as the Hosting landing view. The
   // completed board is rendered from the local SWISS_KEY snapshot, which
@@ -791,6 +933,15 @@ function initSwissRoomOnLoad() {
   const info = loadJoinedRoom();
   if (!info || !info.editCode) return;
   if (!firebaseReady()) return;
+  // Opened from a link to a DIFFERENT tournament: don't pull the old one back
+  // in over it (openTournamentFromLink takes it from here). Its cached board is
+  // cleared so the page doesn't show the old tournament meanwhile; the pointer
+  // stays, so if the new one isn't joined the old one is still there next time.
+  if (swissLinkCode && swissLinkCode !== info.editCode) {
+    localStorage.setItem(SWISS_KEY, JSON.stringify({ groups: null, matches: {}, groupRounds: [] }));
+    if (typeof renderSwiss === "function") renderSwiss();
+    return;
+  }
 
   // The joined-room pointer is device-wide localStorage. Auto-reconnect
   // ONLY for the account that saved it — otherwise a different account
@@ -1579,8 +1730,45 @@ function deParseRound(round) {
   if (lb) return { kind: "lb", index: Number(lb[1]) };
   if (round === "gf") return { kind: "gf" };
   if (round === "gf2") return { kind: "gf2" };
+  const dep = /^dep(\d+)$/.exec(round);
+  if (dep) return { kind: "dep", place: Number(dep[1]) };
   return null;
 }
+
+// ----- Double-elim placement matches -----
+// Two players knocked out in the same losers round used to share a place
+// (two 5ths, two 7ths). Where the host's placement depth covers that place,
+// the two now play it off: bracket-dep{place}-0, round "dep{place}" — the
+// winner takes {place}, the loser {place + 1}. Only for rounds that knock
+// out exactly two players; bigger blocks (9th–12th, 13th–16th in a 16+
+// bracket) still share their place.
+//
+// The first place a losers round's losers share: 3rd for the LB final, then
+// counting up by each later round's size.
+function ordinalPlace(n) {
+  const v = n % 100;
+  const suf = (v >= 11 && v <= 13) ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th");
+  return n + suf;
+}
+function deLbPlace(S, L) {
+  let place = 3;
+  for (let x = 2 * deWbRounds(S) - 3; x > L; x--) place += deLbMatchCount(S, x);
+  return place;
+}
+// Does losers round L get a placement match? (Exactly two losers, and the
+// place they'd tie for is within the placement depth.)
+function deLbHasPlayoff(state, L) {
+  const S = (state && state.bracketSize) || 4;
+  if (L < 0 || L >= 2 * deWbRounds(S) - 3) return false; // the LB final's loser is a clean 3rd
+  if (deLbMatchCount(S, L) !== 2) return false;
+  return deLbPlace(S, L) <= clampPlacementDepth(state && state.placementDepth);
+}
+// The losers round whose two losers play for `place`, or -1.
+function deLbRoundForPlace(S, place) {
+  for (let L = 0; L < 2 * deWbRounds(S) - 3; L++) if (deLbPlace(S, L) === place) return L;
+  return -1;
+}
+function dePlayoffId(S, L) { return `bracket-dep${deLbPlace(S, L)}-0`; }
 
 function generateDoubleElimFromText(text, tournamentName, placementDepth) {
   const names = text.split(/\r?\n/).map(cleanPlayerName).filter(Boolean);
@@ -1636,6 +1824,12 @@ function generateDoubleElimFromText(text, tournamentName, placementDepth) {
     }
   }
   state.matches["bracket-gf-0"] = empty("gf", 0);
+  for (let L = 0; L < deLbRounds(bracketSize); L++) {
+    if (deLbHasPlayoff(state, L)) {
+      const place = deLbPlace(bracketSize, L);
+      state.matches[`bracket-dep${place}-0`] = empty(`dep${place}`, 0);
+    }
+  }
 
   autoAdvanceByes(state);
   return state;
@@ -1648,7 +1842,7 @@ function doubleElimPropagation(parsed, i, state) {
   const S = (state && state.bracketSize) || 4;
   const k = deWbRounds(S);
   const lbLast = 2 * k - 3;
-  if (parsed.kind === "gf" || parsed.kind === "gf2") return null; // terminal
+  if (parsed.kind === "gf" || parsed.kind === "gf2" || parsed.kind === "dep") return null; // terminal
 
   if (parsed.kind === "wb") {
     const r = parsed.index;
@@ -1667,12 +1861,16 @@ function doubleElimPropagation(parsed, i, state) {
 
   const L = parsed.index;
   if (L >= lbLast) return { winner: { toId: "bracket-gf-0", slot: "b" }, loser: null };
+  // Losers of a round with a placement match go and play for their place.
+  const loser = deLbHasPlayoff(state, L)
+    ? { toId: dePlayoffId(S, L), slot: i === 0 ? "a" : "b" }
+    : null;
   // Even → the next (odd) round has the same match count, so index carries over
   // and the winner takes slot a. Odd → the next round halves, so pairs merge.
   const winner = L % 2 === 0
     ? { toId: `bracket-lb${L + 1}-${i}`, slot: "a" }
     : { toId: `bracket-lb${L + 1}-${Math.floor(i / 2)}`, slot: i % 2 === 0 ? "a" : "b" };
-  return { winner, loser: null };
+  return { winner, loser };
 }
 
 // Inverse of the above: which match feeds this slot. Used by the bye
@@ -1682,6 +1880,10 @@ function doubleElimUpstream(parsed, i, slot, state) {
   const k = deWbRounds(S);
   const lbLast = 2 * k - 3;
   if (parsed.kind === "gf2") return "bracket-gf-0";
+  if (parsed.kind === "dep") {
+    const Lp = deLbRoundForPlace(S, parsed.place);
+    return Lp < 0 ? null : `bracket-lb${Lp}-${slot === "a" ? 0 : 1}`;
+  }
   if (parsed.kind === "gf") {
     return slot === "a" ? `bracket-wb${k - 1}-0` : `bracket-lb${lbLast}-0`;
   }
@@ -2008,18 +2210,8 @@ The room is deleted and it leaves Open Tournaments. Registrants and scores in it
   } else {
     promptMsg = "Reset this live tournament? The room (groups, matches, scores) will be cleared. Past tournaments in your history won't be affected.";
   }
-  if ((hasAny || inRoom) && !confirm(promptMsg)) {
-    // An admin who doesn't want to close it can still just step out and
-    // leave the tournament running. Drop the admin's co-host entry first.
-    if (asAdmin && confirm("Leave without closing? The tournament keeps running.")) {
-      const uid = window.getCurrentUser && window.getCurrentUser() && window.getCurrentUser().uid;
-      if (uid && swissRoomRef) swissRoomRef.child("coHostUids/" + uid).set(null).catch(() => {});
-      disconnectSwissRoom();
-      localStorage.setItem(SWISS_KEY, JSON.stringify({ groups: null, matches: {}, groupRounds: [], phase: "running", registrants: {} }));
-      renderSwiss();
-    }
-    return;
-  }
+  // Leaving without closing is the separate Leave button.
+  if ((hasAny || inRoom) && !confirm(promptMsg)) return;
 
   // Capture codes BEFORE disconnecting (disconnectSwissRoom clears them).
   const wasHost = actsAsHost;
@@ -2100,7 +2292,21 @@ The room is deleted and it leaves Open Tournaments. Registrants and scores in it
 // device disconnects. Everything below the confirm is local.
 function leaveSwissRoomAsHost() {
   const code = swissEditCode;
-  if (!code || !swissIsHost) return;
+  if (!code) return;
+  // An admin stepping in isn't the host: drop their co-host entry and go.
+  // The tournament keeps running; nothing else is touched.
+  if (!swissIsHost && isSwissAdmin()) {
+    if (!confirm("Leave this tournament?\n\nIt keeps running. Nothing is deleted.")) return;
+    const uid = window.getCurrentUser && window.getCurrentUser() && window.getCurrentUser().uid;
+    if (uid && swissRoomRef) swissRoomRef.child("coHostUids/" + uid).set(null).catch(() => {});
+    disconnectSwissRoom();
+    saveJoinedRoom(null);
+    localStorage.setItem(SWISS_KEY, JSON.stringify({ groups: null, matches: {}, groupRounds: [], phase: "running", registrants: {} }));
+    renderSwiss();
+    if (typeof renderMyTournaments === "function") renderMyTournaments();
+    return;
+  }
+  if (!swissIsHost) return;
   const state = loadSwiss();
   const regs = (typeof listRegistrants === "function") ? listRegistrants(state).length : 0;
   const who = regs === 1 ? "1 registrant" : regs + " registrants";
@@ -2316,7 +2522,21 @@ function commitSwissMatchScore(matchId, scoreA, scoreB, isEdit, source) {
         s.matches[prop.winner.toId][prop.winner.slot] = winner;
         extraUpdates[`matches/${prop.winner.toId}/${prop.winner.slot}`] = winner;
       }
-      if (prop.loser && s.matches[prop.loser.toId]) {
+      if (prop.loser && !s.matches[prop.loser.toId] && /^bracket-dep\d+-0$/.test(prop.loser.toId)) {
+        // A double-elim placement match a room started before they existed
+        // doesn't have yet: create it here, with this loser already seated.
+        // Written whole (not slot by slot) — a multi-path update can't hold
+        // both a node and one of its children.
+        const round = prop.loser.toId.replace(/^bracket-/, "").replace(/-0$/, "");
+        const fresh = {
+          bracket: true, round, bracketIndex: 0, groupIndex: null,
+          a: null, b: null, scoreA: null, scoreB: null, startedAt: null, bye: false
+        };
+        fresh[prop.loser.slot] = loser;
+        s.matches[prop.loser.toId] = fresh;
+        extraUpdates[`matches/${prop.loser.toId}`] = fresh;
+        newMatchIds = (newMatchIds || []).concat([prop.loser.toId]);
+      } else if (prop.loser && s.matches[prop.loser.toId]) {
         s.matches[prop.loser.toId][prop.loser.slot] = loser;
         extraUpdates[`matches/${prop.loser.toId}/${prop.loser.slot}`] = loser;
       }
@@ -3383,6 +3603,7 @@ function deCardLabel(state, id) {
   if (!p) return "";
   if (p.kind === "wb") return `W${p.index + 1}-${m.bracketIndex + 1}`;
   if (p.kind === "lb") return `L${p.index + 1}-${m.bracketIndex + 1}`;
+  if (p.kind === "dep") return `${ordinalPlace(p.place)}`;
   return p.kind === "gf2" ? "GF2" : "GF";
 }
 
@@ -3485,6 +3706,14 @@ function renderDoubleElimBracket(state) {
     }
   }
 
+  // Placement matches (5th, 7th, …), best place first.
+  const depCards = Object.keys(matches)
+    .filter(id => /^bracket-dep\d+-0$/.test(id))
+    .map(id => ({ id, place: Number(id.replace(/^bracket-dep/, "").replace(/-0$/, "")) }))
+    .sort((x, y) => x.place - y.place)
+    .map(({ id, place }) => col(`${ordinalPlace(place)} Place`,
+      [renderSwissBracketCard(deCardLabel(state, id), id, matches[id], deSlotHints(state, id))]));
+
   const podium = renderPlacementRows(
     computeDoubleElimPlacements(state).map(p => ({ rank: p.place, name: p.name })));
 
@@ -3499,6 +3728,9 @@ function renderDoubleElimBracket(state) {
       ${lbCols.length ? `
         <div class="swiss-bracket-subhead">Losers Bracket</div>
         <div class="swiss-rounds-scroll" data-de-strip="lb">${lbCols.join("")}</div>` : ""}
+      ${depCards.length ? `
+        <div class="swiss-bracket-subhead">Placement Matches</div>
+        <div class="swiss-rounds-scroll" data-de-strip="dep">${depCards.join("")}</div>` : ""}
     </section>
   `;
 }
@@ -3842,9 +4074,9 @@ function bindSwissJoinCodeButton(view) {
 // and closing the room is the right end to it, so a second Leave beside it
 // would be two words for two different things.
 function renderSwissHostLeaveButton(exitState) {
-  if (!swissIsHost || !swissEditCode) return "";
+  if (!(swissIsHost || isSwissAdmin()) || !swissEditCode) return "";
   if (exitState && exitState.done) return "";
-  return `<button type="button" id="swiss-leave" class="btn btn-leave btn-icon-sm" title="Leave \u2014 the tournament keeps running">
+  return `<button type="button" id="swiss-leave" class="btn btn-leave btn-icon-sm" title="Leave \u2014 the tournament keeps running" aria-label="Leave \u2014 the tournament keeps running">
             <img src="assets/icons/logout.png" alt=""
                  onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','&#x2192;');">
             <span class="swiss-toolbar-btn-label">Leave</span>
@@ -6336,13 +6568,13 @@ function renderSwiss() {
         <div class="swiss-toolbar">
           ${renderSwissRoomBadge()}
           <button type="button" id="swiss-clear" class="btn btn-reset" title="Leave Room">
-            <img src="assets/icons/exit-button.png" alt="Leave"
+            <img src="assets/icons/logout.png" alt="Leave"
                  onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','&#x21BA;');">
           </button>
         </div>
         <div class="swiss-empty">Waiting for host to start the tournament…</div>
       `;
-      view.querySelector("#swiss-clear")?.addEventListener("click", resetSwiss);
+      view.querySelector("#swiss-clear")?.addEventListener("click", resetSwiss); view.querySelector("#swiss-browse")?.addEventListener("click", browseOtherTournaments);
       bindSwissRoomBadge(view);
     } else {
       view.innerHTML = "";
@@ -6468,7 +6700,7 @@ function renderSwiss() {
           ${canEdit && !tournamentComplete && canAddParticipant(state) ? `<button type="button" id="swiss-remove-participants" class="btn btn-icon-sm btn-icon-minus" aria-label="Remove participant" title="Remove participant"><span class="swiss-toolbar-btn-plus-icon">&minus;</span><span class="swiss-toolbar-btn-label">Remove</span></button>` : ""}
           ${canEdit && !tournamentComplete && canReshuffleTournament(state) ? `<button type="button" id="swiss-reshuffle" class="btn btn-icon-sm" aria-label="Reshuffle draw" title="Reshuffle the Round 1 draw"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.66 6.83-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-2.8-2.71z"/></svg><span class="swiss-toolbar-btn-label">Reshuffle</span></button>` : ""}
           ${canEdit && !tournamentComplete && canReshuffleTournament(state) && state.groups && state.groups.length > 1 ? `<button type="button" id="swiss-move-participant" class="btn btn-icon-sm" aria-label="Move participant" title="Move a player to another group"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M6.99 11 3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></svg><span class="swiss-toolbar-btn-label">Move</span></button>` : ""}
-          ${!tournamentComplete && !swissArchiveView && swissRoomRef && typeof window.isDeveloper === "function" && window.isDeveloper() ? `<button type="button" id="swiss-dev-end" class="btn btn-icon-sm is-destructive" aria-label="End tournament" title="Developer: end this tournament now, as it stands"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M6 6h12v12H6z"/></svg><span class="swiss-toolbar-btn-label">End</span></button>` : ""}
+          ${!tournamentComplete && !swissArchiveView && swissRoomRef && isSwissAdmin() ? `<button type="button" id="swiss-dev-end" class="btn btn-icon-sm is-destructive" aria-label="End tournament" title="Admin: end this tournament now, as it stands"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M6 6h12v12H6z"/></svg><span class="swiss-toolbar-btn-label">End</span></button>` : ""}
           ${canEdit && !tournamentComplete && !swissArchiveView ? `<button type="button" id="swiss-reopen" class="btn btn-icon-sm" aria-label="Reopen registration" title="Back to registration — change the format, then start again. Registrants are kept."><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg><span class="swiss-toolbar-btn-label">Reopen</span></button>` : ""}
           ${swissArchiveView
             ? `<button type="button" id="swiss-archive-back" class="btn btn-reset btn-icon-sm" title="Back to Past tournaments">
@@ -6476,9 +6708,8 @@ function renderSwiss() {
                      onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','&#x21BA;');">
                 <span class="swiss-toolbar-btn-label">Back</span>
               </button>`
-            : `${renderSwissHostLeaveButton(exitBtn)}<button type="button" id="swiss-clear" class="btn btn-reset btn-icon-sm${exitBtn.done ? " is-done" : ""}${exitBtn.label === "Reset" ? " is-destructive" : ""}" title="${resetTitle}">
-                <img src="assets/icons/exit-button.png" alt=""
-                     onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','&#x21BA;');">
+            : `${renderSwissBrowseButton()}${renderSwissHostLeaveButton(exitBtn)}<button type="button" id="swiss-clear" class="btn btn-reset btn-icon-sm${exitBtn.done ? " is-done" : ""}${exitBtn.label === "Reset" ? " is-destructive" : ""}" title="${resetTitle}">
+                ${exitBtn.label === "Reset" ? '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>' : `<img src="assets/icons/logout.png" alt="" onerror="this.style.display='none';">`}
                 <span class="swiss-toolbar-btn-label">${exitBtn.label}</span>
               </button>`}
         </div>
@@ -6653,6 +6884,20 @@ function renderSwiss() {
       el.removeAttribute("tabindex");
       el.removeAttribute("title");
       el.removeAttribute("aria-label");
+      // A live match is still watchable: tap it to open its Live screen
+      // (score, and camera when the judge is streaming).
+      const id = el.dataset.match;
+      if (!id || !el.classList.contains("swiss-match-card-live") || swissArchiveView || !swissEditCode) return;
+      const watch = () => openLiveWatch(id);
+      el.classList.add("swiss-match-card-watch");
+      el.setAttribute("role", "button");
+      el.setAttribute("tabindex", "0");
+      el.setAttribute("title", "Live — tap to watch");
+      el.setAttribute("aria-label", "Live — tap to watch");
+      el.addEventListener("click", watch);
+      el.addEventListener("keydown", e => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); watch(); }
+      });
     });
   }
   view.querySelectorAll(".swiss-group-tab").forEach(btn => {
@@ -6672,7 +6917,7 @@ function renderSwiss() {
   view.querySelectorAll(".swiss-group-progress-edit").forEach(btn => {
     btn.addEventListener("click", showEditRoundCountPopup);
   });
-  view.querySelector("#swiss-clear")?.addEventListener("click", resetSwiss);
+  view.querySelector("#swiss-clear")?.addEventListener("click", resetSwiss); view.querySelector("#swiss-browse")?.addEventListener("click", browseOtherTournaments);
   view.querySelector("#swiss-leave")?.addEventListener("click", leaveSwissRoomAsHost);
   view.querySelector("#swiss-archive-back")?.addEventListener("click", exitArchiveView);
 
@@ -7187,10 +7432,10 @@ function renderSwissRegisteringMarkup(state) {
         <div class="swiss-toolbar-actions">
           ${renderSwissShareButton()}
           ${swissIsHost ? renderCoHostsButton() : ""}
+          ${renderSwissBrowseButton()}
           ${renderSwissHostLeaveButton(exitB)}
           <button type="button" id="swiss-clear" class="btn btn-reset btn-icon-sm${exitB.done ? " is-done" : ""}${exitB.label === "Reset" ? " is-destructive" : ""}" title="${exitB.title}">
-            <img src="assets/icons/exit-button.png" alt=""
-                 onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','&#x21BA;');">
+            ${exitB.label === "Reset" ? '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>' : `<img src="assets/icons/logout.png" alt="" onerror="this.style.display='none';">`}
             <span class="swiss-toolbar-btn-label">${exitB.label}</span>
           </button>
         </div>
@@ -7359,7 +7604,7 @@ function bindSwissRegisteringHandlers(view, state) {
   }
   // Re-apply any active search / row filter after a (re-)render.
   if (regSearch || regFilterBtns.length) applySwissRegFilters(view);
-  view.querySelector("#swiss-clear")?.addEventListener("click", resetSwiss);
+  view.querySelector("#swiss-clear")?.addEventListener("click", resetSwiss); view.querySelector("#swiss-browse")?.addEventListener("click", browseOtherTournaments);
   view.querySelector("#swiss-leave")?.addEventListener("click", leaveSwissRoomAsHost);
   view.querySelector("#swiss-edit-mode")?.addEventListener("click", showSwissFormatPopup);
   view.querySelector("#swiss-edit-groups")?.addEventListener("click", () => {
@@ -7702,6 +7947,7 @@ function matchWhereLabel(m) {
     if (de) {
       if (de.kind === "gf") return "Grand Final";
       if (de.kind === "gf2") return "Bracket Reset";
+      if (de.kind === "dep") return `${ordinalPlace(de.place)} Place`;
       return de.kind === "wb"
         ? `Winners Round ${de.index + 1}`
         : `Losers Round ${de.index + 1}`;
@@ -10424,6 +10670,10 @@ function isDoubleElimComplete(state) {
   const matches = (state && state.matches) || {};
   const gf = matches["bracket-gf-0"];
   if (!deDecided(gf)) return false;
+  // Placement matches have to be played too before it's over.
+  const playoffsOpen = Object.keys(matches).some(id =>
+    /^bracket-dep\d+-0$/.test(id) && !deDecided(matches[id]));
+  if (playoffsOpen) return false;
   if (gf.scoreA > gf.scoreB) return true; // WB player won — no reset needed
   return deDecided(matches["bracket-gf2-0"]);
 }
@@ -10451,6 +10701,16 @@ function computeDoubleElimPlacements(state) {
   let place = 3;
   for (let L = lbLast; L >= 0; L--) {
     const count = deLbMatchCount(S, L);
+    // Played off? Then the placement match decides it: winner {place},
+    // loser {place + 1}, instead of the two sharing {place}.
+    const po = matches[`bracket-dep${place}-0`];
+    const poRes = deResult(po);
+    if (poRes) {
+      if (poRes.winner) out.push({ place, name: poRes.winner });
+      if (poRes.loser && !po.bye) out.push({ place: place + 1, name: poRes.loser });
+      place += count;
+      continue;
+    }
     for (let i = 0; i < count; i++) {
       const r = deResult(matches[`bracket-lb${L}-${i}`]);
       // A bye-decided LB match has no real loser to rank.
@@ -13362,20 +13622,13 @@ window.addEventListener("userprofilechange", maybeRunBattleRoyaleSeasonRollover)
   const openHashJoin = () => {
     const m = /^#join=([^&]+)/.exec(location.hash || "");
     if (!m) return;
-    const code = decodeURIComponent(m[1]);
+    let code = "";
+    try { code = decodeURIComponent(m[1]); } catch (e) { return; }
     history.replaceState(null, "", location.pathname + location.search);
-    const started = Date.now();
+    swissLinkCode = code;
     showHashLoading("Opening tournament…");
-    const tryOpen = () => {
-      const card = Array.from(document.querySelectorAll(".swiss-room-card"))
-        .find(c => c.dataset.editCode === code);
-      if (card) { hideHashLoading(); card.click(); return; }
-      if (Date.now() - started < 12000) { setTimeout(tryOpen, 300); return; }
-      hideHashLoading();
-      // Not in the lobby: registration has closed, or the room is gone.
-      alert("That tournament isn't open for registration any more. Look for it under Past, or ask the organiser for the join code.");
-    };
-    tryOpen();
+    // Straight from the database — see openTournamentFromLink.
+    openTournamentFromLink(code, hideHashLoading);
   };
   window.addEventListener("hashchange", openHashJoin);
 
@@ -14442,11 +14695,16 @@ function renderLobbyRooms(list, rooms) {
         const uid = (typeof getCurrentUser === "function" && getCurrentUser()) ? getCurrentUser().uid : "";
         markCoHostInviteSeen(uid, room.editCode);
       }
-      if (room.visibility === "closed" && !isCurrentUserRoomHost(room) && !amSubHost) {
-        showClosedRoomCodePrompt(room);
-      } else {
-        showTournamentJoinChoicePopup(room);
-      }
+      const proceed = () => {
+        if (room.visibility === "closed" && !isCurrentUserRoomHost(room) && !amSubHost) {
+          showClosedRoomCodePrompt(room);
+        } else {
+          showTournamentJoinChoicePopup(room);
+        }
+      };
+      // Already registered here? Straight back in as a player.
+      if (isCurrentUserRoomHost(room) || amSubHost) proceed();
+      else joinIfRegistered(room, proceed);
     });
   });
 }
@@ -18451,7 +18709,7 @@ function showTournamentPlanner(user, opts = {}) {
             <div class="planner-chips" id="pl-depth-tiles"></div>
             <p class="planner-check-line" id="pl-coverage"></p>
           </div>
-          <p class="planner-check-line hidden" id="pl-de-note">Double elimination ranks players by the round they're knocked out in — no extra placement matches.</p>
+          <p class="planner-check-line hidden" id="pl-de-note">Double elimination ranks players by the round they're knocked out in. Two players out in the same round play a placement match (5th, 7th) when the placings cover it.</p>
         </section>
 
         <section class="planner-card" id="pl-group-card" data-step="groups">
@@ -18619,7 +18877,7 @@ function showTournamentPlanner(user, opts = {}) {
     if (!topOpts.includes(c.topN)) topOpts.push(c.topN);
     topOpts.sort((a, b) => a - b);
     $("#pl-topn-tiles").innerHTML = topOpts.map(n => chip(n, n, knockoutRoundName(n) || "with byes", n === c.topN)).join("");
-    const showDepth = m.hasKO && fmt.key !== "double-elim";
+    const showDepth = m.hasKO;
     $("#pl-depth-settings").hidden = !showDepth;
     $("#pl-de-note").classList.toggle("hidden", fmt.key !== "double-elim");
     const depthOpts = PLANNER_DEPTHS.filter(d => d.n <= Math.max(2, m.B));
