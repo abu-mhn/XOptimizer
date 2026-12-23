@@ -26788,3 +26788,7 @@ button.bottom-sheet-item { font: inherit; font-size: 0.72rem; cursor: pointer; }
 
 /* Viewers: a live match card opens the Live screen */
 .swiss-match-card-watch { cursor: pointer; }
+
+/* Mark as Live (match popup) */
+.bey-check-call { background: #b62324; color: #fff; }
+.bey-check-call:hover { background: #da3633; }

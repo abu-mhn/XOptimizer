@@ -23097,3 +23097,7 @@ html.hash-opening #form-swiss { visibility: hidden; }
     color: #3fb950; background: rgba(63, 185, 80, 0.14); }
 .slog-tag-edit { color: #d29922; background: rgba(210, 153, 34, 0.16); }
 .swiss-match-card-watch { cursor: pointer; }
+
+/* Mark as Live (match popup) */
+.bey-check-call { background: #b62324; color: #fff; }
+.bey-check-call:hover { background: #da3633; }

@@ -662,7 +662,8 @@ function pushSwissMatchUpdate(matchId, match, state, newMatchIds, extraUpdates) 
     // Clear the running "live score" and calling judge now the final result is in.
     [`matches/${matchId}/liveA`]: null,
     [`matches/${matchId}/liveB`]: null,
-    [`matches/${matchId}/judge`]: null
+    [`matches/${matchId}/judge`]: null,
+    [`matches/${matchId}/calledAt`]: null
   };
   if (newMatchIds && newMatchIds.length) {
     newMatchIds.forEach(id => {
@@ -2407,10 +2408,13 @@ function announceMatchStartOnce(matchId, startedAt, payload) {
 
 function markSwissMatchLive(matchId) {
   swissLiveMatchId = matchId;
-  const now = Date.now();
   const judgeName = (window.getCurrentUsername && window.getCurrentUsername()) || "";
   const s = loadSwiss();
   if (!s.matches[matchId]) return;
+  // Already called with Mark as Live: keep its stamp, so it keeps its place
+  // in the Live list and nobody gets a second "match started" pop-up.
+  const called = s.matches[matchId].calledAt && s.matches[matchId].startedAt;
+  const now = called ? s.matches[matchId].startedAt : Date.now();
   s.matches[matchId].startedAt = now;
   if (judgeName) s.matches[matchId].judge = judgeName;
   persistSwiss(s);
@@ -2442,13 +2446,63 @@ function endSwissMatchLive(matchId) {
   // we're abandoning still carry it and must stay silent. A genuine re-call
   // stamps a fresh startedAt, which announces on its own.
   const s = loadSwiss();
-  if (s.matches[matchId]) {
-    s.matches[matchId].startedAt = null;
-    delete s.matches[matchId].judge;
+  const m = s.matches[matchId];
+  if (m && m.calledAt && m.startedAt) {
+    // Called with Mark as Live: closing the board leaves it called (still
+    // LIVE, waiting for a judge) instead of taking it off.
+    delete m.judge;
+    persistSwiss(s);
+    pushSwissMatchStart(matchId, m.startedAt, "");
+  } else if (m) {
+    m.startedAt = null;
+    delete m.judge;
     persistSwiss(s);
     pushSwissMatchStart(matchId, null);
   }
   clearSwissMatchLiveScore(matchId);
+  renderSwiss();
+}
+
+// ===== Mark as Live =====
+// The organizer calls a match before any judge opens it: it goes LIVE on the
+// Live screen and the Calling Monitor right away, with no judge yet. A judge
+// then taps it to open the Scoreboard or Score Match as usual. `on` false
+// takes it back off Live.
+function setMatchCalled(matchId, on) {
+  if (swissEditCode && !swissCanEdit) { notifyCoHostEditBlocked(); return; }
+  const s = loadSwiss();
+  const m = s.matches && s.matches[matchId];
+  if (!m || m.bye || !m.a || !m.b) return;
+  if (m.scoreA != null && m.scoreB != null) return;
+  const path = `matches/${matchId}/`;
+  let updates;
+  if (on) {
+    if (m.startedAt) { renderSwiss(); return; } // already live
+    const now = Date.now();
+    m.startedAt = now;
+    m.calledAt = now;
+    delete m.judge;
+    updates = { [path + "startedAt"]: now, [path + "calledAt"]: now, [path + "judge"]: null };
+    const me = (window.getCurrentUsername && window.getCurrentUsername()) || "";
+    announceMatchStartOnce(matchId, now, {
+      a: m.a, b: m.b, where: matchWhereLabel(m),
+      isMine: !!me && (me === m.a || me === m.b)
+    });
+  } else {
+    if (m.judge && !confirm(`${m.judge} is scoring this match. Take it off Live anyway?`)) return;
+    m.startedAt = null;
+    delete m.calledAt;
+    delete m.judge;
+    updates = { [path + "startedAt"]: null, [path + "calledAt"]: null, [path + "judge"]: null };
+    if (swissLiveMatchId === matchId) swissLiveMatchId = null;
+    clearSwissMatchLiveScore(matchId);
+  }
+  persistSwiss(s);
+  if (swissRoomRef && swissCanEdit) {
+    swissCoHostUidReady
+      .then(() => swissRoomRef.update(updates))
+      .catch(e => console.warn("Mark as Live push failed:", e));
+  }
   renderSwiss();
 }
 
@@ -2469,6 +2523,7 @@ function commitSwissMatchScore(matchId, scoreA, scoreB, isEdit, source) {
   stored.scoreA = scoreA;
   stored.scoreB = scoreB;
   stored.startedAt = null;
+  delete stored.calledAt;
 
   // Group match: on a fresh completion of the latest generated round,
   // auto-generate the next round. Skip on edits and on bracket matches.
@@ -2993,7 +3048,7 @@ function renderSwissMatchCard(matchNum, id, m, seedA, seedB, isRoundRobin) {
     : isMine
       ? "Live — tap to score"
       : live
-        ? "Match in progress on another device"
+        ? (m.calledAt && !m.judge ? "Live \u2014 called, tap to score" : "Match in progress on another device")
         : "Tap to go LIVE on this match";
   const clickable = ` data-match="${id}" role="button" tabindex="0" title="${hint}" aria-label="${hint}"`;
   const liveClass = live
@@ -3444,7 +3499,7 @@ function renderSwissBracketCard(label, id, m, slotHints) {
         : isMine
           ? "Live — tap to score"
           : live
-            ? "Match in progress on another device"
+            ? (m.calledAt && !m.judge ? "Live \u2014 called, tap to score" : "Match in progress on another device")
             : "Tap to go LIVE on this match";
 
   const clickable = pending ? "" : ` data-match="${id}" role="button" tabindex="0" title="${hint}" aria-label="${hint}"`;
@@ -3736,8 +3791,16 @@ function renderDoubleElimBracket(state) {
 }
 
 function renderSingleElimBracket(state) {
-  const bracketSize = state.bracketSize || 2;
-  const preFinalRounds = typeof state.preFinalRounds === "number" ? state.preFinalRounds : 0;
+  // Rounds and size come from the room, but an archived (Past) copy or a
+  // device that loaded before they landed can be missing them — then only the
+  // Final was drawn and the earlier rounds vanished. Read them off the match
+  // ids (bracket-r{round}-{index}) as well and use whichever is larger.
+  const derivedRounds = Object.keys(state.matches || {}).reduce((mx, k) => {
+    const hit = /^bracket-r(\d+)-\d+$/.exec(k);
+    return hit ? Math.max(mx, Number(hit[1]) + 1) : mx;
+  }, 0);
+  const preFinalRounds = Math.max(typeof state.preFinalRounds === "number" ? state.preFinalRounds : 0, derivedRounds);
+  const bracketSize = Math.max(state.bracketSize || 2, Math.pow(2, preFinalRounds + 1));
   const finalMatch = state.matches["bracket-f-0"];
   const thirdMatch = state.matches["bracket-3rd-0"];
   const fifthMatch = state.matches["bracket-5th-0"];
@@ -6086,7 +6149,7 @@ function refreshLiveWatch() {
             <span class="lw-score"><b>${sa}</b><em>–</em><b>${sb}</b></span>
             <span class="lw-p lw-p-b${winB ? " is-win" : ""}">${escapeHtml(m.b)}</span>
           </div>
-          ${m.judge && isLive ? `<div class="lw-judge">Judge: <strong>${escapeHtml(m.judge)}</strong></div>` : ""}
+          ${m.judge && isLive ? `<div class="lw-judge">Judge: <strong>${escapeHtml(m.judge)}</strong></div>` : (isLive && m.calledAt ? `<div class="lw-judge">Called &mdash; waiting for the judge</div>` : "")}
         </div>
         ${others.length ? `<div class="lw-others"><div class="lw-others-title">Other live matches</div>
           ${others.map(x => {
@@ -11407,6 +11470,24 @@ function showBeyCheckPopup(matchId) {
   const scoreBtn = popup.querySelector("#bey-check-score");
   const boardBtn = popup.querySelector("#bey-check-scoreboard");
   const cancelBtn = popup.querySelector("#bey-check-cancel");
+  // Mark as Live / Remove Live — added here so every page's popup gets it.
+  let callBtn = popup.querySelector("#bey-check-call");
+  if (!callBtn && boardBtn && boardBtn.parentNode) {
+    callBtn = document.createElement("button");
+    callBtn.type = "button";
+    callBtn.id = "bey-check-call";
+    callBtn.className = "btn bey-check-call";
+    boardBtn.parentNode.insertBefore(callBtn, boardBtn);
+  }
+  const unscored = match.scoreA == null && match.scoreB == null;
+  const callMode = !unscored ? "" : !match.startedAt ? "on" : match.calledAt ? "off" : "";
+  if (callBtn) {
+    callBtn.classList.toggle("hidden", !callMode);
+    callBtn.textContent = callMode === "off" ? "Remove Live" : "Mark as Live";
+    callBtn.title = callMode === "off"
+      ? "Take this match off the Live list"
+      : "Show this match as LIVE now, before a judge opens it";
+  }
 
   if (subtitle) subtitle.textContent = `${match.a} vs ${match.b}`;
   tabs.forEach(t => {
@@ -11560,6 +11641,7 @@ function showBeyCheckPopup(matchId) {
     popup.classList.add("hidden");
     scoreBtn.onclick = null;
     if (boardBtn) boardBtn.onclick = null;
+    if (callBtn) callBtn.onclick = null;
     cancelBtn.onclick = null;
     tabs.forEach(t => { t.onclick = null; });
   };
@@ -11571,6 +11653,7 @@ function showBeyCheckPopup(matchId) {
   // comes off live only when its score is saved.
   if (boardBtn) boardBtn.onclick = () => { close(); startSwissMatch(matchId); };
   scoreBtn.onclick = () => { close(); showManualScorePopup(matchId); };
+  if (callBtn && callMode) callBtn.onclick = () => { close(); setMatchCalled(matchId, callMode === "on"); };
 }
 
 // Type-the-number scoring. Skips the scoreboard entirely and commits straight
@@ -14754,6 +14837,7 @@ function publishPastTournament(editCode, state) {
     groupRounds: state.groupRounds || null,
     bracket: state.bracket || null,
     preFinalRounds: state.preFinalRounds || null,   // single-elim top-8 cut, for the monthly ranking
+    bracketSize: state.bracketSize || null,          // so the Past view draws every knockout round
     matches: state.matches || null,
     registrants: state.registrants || null,
     createdAt: state.createdAt || new Date().toISOString(),
