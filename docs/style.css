@@ -23678,3 +23678,235 @@ body.forest-mode .result table {
 @media (max-width: 600px) {
   #result-popup .result-part-img-box-combined.result-part-img-box-x4 { --cx-k: 1.1; }
 }
+
+/* Reopen Match: same full-width row as Mark as Live, but an amber outline
+   with a circular-arrow mark instead of the pulsing live dot. */
+#bey-check-popup .bey-check-actions .bey-check-call.is-reopen,
+.bey-check-card .bey-check-actions .bey-check-call.is-reopen:not(.popup-cancel) {
+    background: transparent;
+    color: #d29922;
+    border-color: rgba(210, 153, 34, .65);
+}
+#bey-check-popup .bey-check-actions .bey-check-call.is-reopen:hover { background: rgba(210, 153, 34, .12); border-color: #d29922; }
+#bey-check-popup .bey-check-actions .bey-check-call.is-reopen::before {
+    width: 14px;
+    height: 14px;
+    border-radius: 0;
+    box-shadow: none;
+    animation: none;
+    background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 1 0 3-6.7L3 8'/%3E%3Cpath d='M3 3v5h5'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 1 0 3-6.7L3 8'/%3E%3Cpath d='M3 3v5h5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+body.light-mode #bey-check-popup .bey-check-actions .bey-check-call.is-reopen { color: #9a6700; border-color: rgba(154, 103, 0, .55); }
+
+/* Confirm popup (Reopen Match). */
+.swiss-confirm-card { max-width: 380px; }
+.swiss-confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.swiss-confirm-actions .btn { width: 100%; justify-content: center; }
+.swiss-confirm-actions .swiss-confirm-ok { background: #d1242f; border-color: #d1242f; color: #ffffff; }
+.swiss-confirm-actions .swiss-confirm-ok:hover { background: #e5343f; border-color: #e5343f; }
+
+/* Themes style .btn with stronger selectors; keep the confirm button red. */
+body #swiss-confirm-popup .swiss-confirm-actions .btn.swiss-confirm-ok { background: #d1242f; border-color: #d1242f; color: #ffffff; }
+body #swiss-confirm-popup .swiss-confirm-actions .btn.swiss-confirm-ok:hover { background: #e5343f; border-color: #e5343f; }
+
+/* Full-screen live view (scoreboard.js): the camera fills the board while
+   Live is on. Sits just under the Replay screen (z-index 20), so Replay
+   opens on top of it and "Back to live" lands back here. */
+.sb-livefull {
+    position: absolute;
+    inset: 0;
+    z-index: 19;
+    background: #000;
+    display: flex;
+}
+.sb-livefull.hidden { display: none; }
+.sb-livefull-video { flex: 1 1 auto; min-width: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.sb-livefull-top {
+    position: absolute;
+    top: calc(10px + env(safe-area-inset-top, 0px));
+    left: calc(12px + env(safe-area-inset-left, 0px));
+    right: calc(12px + env(safe-area-inset-right, 0px));
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    pointer-events: none;
+}
+.sb-livefull-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #da3633;
+    color: #fff;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 2px;
+    padding: 4px 9px;
+    border-radius: 5px;
+}
+.sb-livefull-tag .sb-live-dot { width: 7px; height: 7px; border-radius: 50%; background: #fff; animation: beyCallPulse 1.6s ease-in-out infinite; }
+.sb-livefull-replay,
+.sb-livefull-close {
+    pointer-events: auto;
+    background: rgba(0, 0, 0, .6);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, .35);
+    border-radius: 999px;
+    padding: 7px 14px;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.sb-livefull-replay { margin-left: auto; border-color: rgba(210, 153, 34, .8); }
+.sb-livefull.is-busy .sb-livefull-replay { opacity: .6; cursor: progress; }
+@keyframes beyCallPulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+/* Tournament registration text on pale themes (Light, The Valkyrie, Love,
+   Forest, Tropical): these were fixed near-white for the dark themes and
+   vanished on light backgrounds. */
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-reg-tab { color: #6e7781; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-reg-tab:hover { color: #424a53; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-reg-tab.is-active { color: #1f2328; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-reg-tab-count,
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-reg-filter-count { background: rgba(31, 35, 40, 0.08); color: #424a53; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-reg-paidfilter-btn:hover { color: #1f2328; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-reg-paidfilter-btn.is-active { color: #0b3d91; background: rgba(9, 105, 218, 0.14); }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-reg-paidfilter-btn.is-active .swiss-reg-filter-count { color: #0b3d91; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-reg-search { color: #1f2328; background: #ffffff; border-color: rgba(31, 35, 40, 0.18); }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-reg-search::placeholder { color: #8c959f; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-reg-sort { color: #1f2328; background: rgba(31, 35, 40, 0.06); }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-deckcheck-title { color: #1f2328; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-reg-pill-closed { color: #424a53; background: rgba(31, 35, 40, 0.06); border-color: rgba(31, 35, 40, 0.2); }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-match-assign.is-held .swiss-assign-chip { color: #1a7f37; }
+/* The Valkyrie: navy instead of near-black, sky-blue active underline. */
+body.valkyrie-mode .swiss-reg-tab.is-active,
+body.valkyrie-mode .swiss-reg-sort,
+body.valkyrie-mode .swiss-reg-search,
+body.valkyrie-mode .swiss-deckcheck-title { color: #1b2a52; }
+body.valkyrie-mode .swiss-reg-tab.is-active { border-bottom-color: #1f8fcf; }
+body.valkyrie-mode .swiss-reg-paidfilter-btn.is-active,
+body.valkyrie-mode .swiss-reg-paidfilter-btn.is-active .swiss-reg-filter-count { color: #135f8f; background: rgba(31, 143, 207, 0.14); }
+
+/* Score log + Live watch popups on pale themes: their header and rows were
+   near-white (dark-theme colours), and The Valkyrie's popup card let the
+   page show through. */
+body.valkyrie-mode .popup-overlay .popup-card { background: #ffffff; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .lw-head .lw-title { color: #1f2328; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .lw-back,
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .lw-close { color: #1f2328; background: rgba(31, 35, 40, 0.06); border-color: rgba(31, 35, 40, 0.18); }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .lw-sub,
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .slog-sub,
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .slog-empty,
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .slog-meta,
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .slog-foot { color: #57606a; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .slog-row { border-color: rgba(31, 35, 40, 0.14); background: rgba(31, 35, 40, 0.03); }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .slog-name,
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .slog-num { color: #1f2328; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .slog-by b { color: #1f2328; }
+body.valkyrie-mode .lw-head .lw-title,
+body.valkyrie-mode .slog-name,
+body.valkyrie-mode .slog-num,
+body.valkyrie-mode .slog-by b { color: #1b2a52; }
+
+/* Divider buttons (Reset, Live): one size, content centred, so they line up
+   instead of each sizing to its own text (Live's dot made it wider). */
+.scoreboard-overlay .scoreboard-divider .scoreboard-reset:not(.scoreboard-swap) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: 72px;
+    height: 30px;
+    padding: 0 10px;
+    line-height: 1;
+}
+.scoreboard-overlay .scoreboard-divider .sb-live.hidden { display: none; }
+
+/* The Valkyrie: the divider buttons are solid, so the board's blue side
+   doesn't show through where they stick out past the gold strip. */
+body.valkyrie-mode .scoreboard-overlay .scoreboard-divider .scoreboard-reset:not(.sb-live.is-on) {
+    background: #ffffff;
+    border-color: #c9d6e6;
+    color: #1b2a52;
+}
+
+/* The Valkyrie lifts the board's sides to z-index 1 (above its sparkles);
+   the divider sat on the same layer, so the right side painted over the
+   part of its buttons that sticks out past the gold strip. */
+body.valkyrie-mode .scoreboard-overlay .scoreboard-divider { z-index: 3; }
+
+/* Keep the Valkyrie clash above the divider so a lunge crosses the gold
+   strip instead of passing behind it (it never takes taps; the Ready gate
+   at z-index 5 still covers it). */
+body.valkyrie-mode .sb-valk { z-index: 4; }
+
+/* Withdraw (cancel your registration): a red outline, so it reads as the
+   one button that removes something, unlike Leave. */
+.swiss-toolbar .btn.swiss-withdraw-btn,
+body .swiss-toolbar .btn.swiss-withdraw-btn {
+    background: transparent;
+    color: #e5534b;
+    border: 1px solid rgba(229, 83, 75, 0.6);
+}
+body .swiss-toolbar .btn.swiss-withdraw-btn:hover { background: rgba(229, 83, 75, 0.1); }
+body.light-mode .swiss-toolbar .btn.swiss-withdraw-btn { color: #cf222e; border-color: rgba(207, 34, 46, 0.5); }
+
+/* Head Judge paper not open yet (track record / 24-hour wait). */
+.judge-status.is-wait {
+    margin: 12px 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(210, 153, 34, 0.5);
+    background: rgba(210, 153, 34, 0.12);
+    color: #d29922;
+    font-size: 0.9rem;
+    line-height: 1.45;
+}
+body.light-mode .judge-status.is-wait { color: #7d5300; background: #fff8e5; border-color: #e7c66b; }
+#judge-start:disabled, #judge-again:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Manual: easier to read — one step per card, title on its own line. */
+.jm-tabs { grid-template-columns: repeat(5, 1fr); }
+.jm-tabs .tutorial-tab { padding-left: 4px; padding-right: 4px; font-size: 0.85rem; }
+.jm-lead { font-size: 0.95rem; color: #e6edf3; }
+.jm-steps, .jm-list { padding-left: 0; list-style: none; counter-reset: jm; gap: 8px; }
+.jm-steps li, .jm-list li {
+    position: relative;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 0.92rem;
+    color: #e6edf3;
+}
+.jm-steps li { padding-left: 44px; counter-increment: jm; }
+.jm-steps li::before {
+    content: counter(jm);
+    position: absolute; left: 12px; top: 10px;
+    width: 22px; height: 22px; border-radius: 50%;
+    display: grid; place-items: center;
+    font-size: 0.78rem; font-weight: 700;
+    background: #58a6ff; color: #0d1117;
+}
+.jm-steps li > strong:first-child, .jm-list li > strong:first-child { display: inline; font-size: 0.95rem; }
+.jm-steps li > span, .jm-list li > span { display: block; margin-top: 3px; color: #b1bac4; }
+.jm-note { font-size: 0.88rem; color: #c9d1d9; border-left: 3px solid #58a6ff; background: rgba(88, 166, 255, 0.08); border-radius: 0 8px 8px 0; }
+.jm-note strong { color: #e6edf3; }
+
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .jm-lead,
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .jm-steps li,
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .jm-list li,
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .jm-steps strong,
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .jm-list strong,
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .jm-note strong { color: #1f2328; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .jm-steps li,
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .jm-list li { background: #f6f8fa; border-color: #d0d7de; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .jm-steps li > span,
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .jm-list li > span { color: #424a53; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .jm-note { color: #424a53; background: #eef5ff; border-left-color: #0969da; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .jm-steps li::before { background: #0969da; color: #fff; }
+
+.jm-tabs .tutorial-tab { flex: 1 1 0; text-align: center; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .jm-card .popup-title { color: #1f2328; }

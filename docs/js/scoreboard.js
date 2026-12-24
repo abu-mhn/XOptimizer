@@ -73,8 +73,8 @@ let scoreboardSaveCallback = null;
   const livePreviewWrap = document.createElement("button");
   livePreviewWrap.type = "button";
   livePreviewWrap.className = "sb-live-preview hidden";
-  livePreviewWrap.title = "Tap to replay the last moments";
-  livePreviewWrap.setAttribute("aria-label", "Replay the last moments");
+  livePreviewWrap.title = "Tap to watch full screen";
+  livePreviewWrap.setAttribute("aria-label", "Watch the live camera full screen");
   const livePreview = document.createElement("video");
   livePreview.className = "sb-live-preview-video";
   livePreview.muted = true;
@@ -83,8 +83,46 @@ let scoreboardSaveCallback = null;
   livePreview.setAttribute("playsinline", "");
   livePreview.setAttribute("aria-hidden", "true");
   livePreviewWrap.appendChild(livePreview);
-  livePreviewWrap.insertAdjacentHTML("beforeend", '<span class="sb-live-preview-hint" aria-hidden="true">&#x27F2; Replay</span>');
+  livePreviewWrap.insertAdjacentHTML("beforeend", '<span class="sb-live-preview-hint" aria-hidden="true">&#x26F6; Full screen</span>');
   overlay.appendChild(livePreviewWrap);
+
+  // ---- Full-screen live view ----
+  // Turning Live on opens the camera full screen over the board, so the judge
+  // can actually see the stadium. Replay is one tap away from here. Closing
+  // it only hides the big view: the stream keeps going to the Calling
+  // Monitor, the small preview stays, and the board underneath is untouched
+  // (it was never changed). Tapping the small preview opens it again.
+  const liveFull = document.createElement("div");
+  liveFull.className = "sb-livefull hidden";
+  liveFull.setAttribute("role", "dialog");
+  liveFull.setAttribute("aria-label", "Live camera");
+  liveFull.innerHTML =
+    '<video class="sb-livefull-video" muted autoplay playsinline aria-hidden="true"></video>' +
+    '<div class="sb-livefull-top">' +
+      '<span class="sb-livefull-tag"><span class="sb-live-dot" aria-hidden="true"></span>LIVE</span>' +
+      '<button type="button" class="sb-livefull-replay">&#x27F2; Replay</button>' +
+      '<button type="button" class="sb-livefull-close">Back to scoreboard &times;</button>' +
+    '</div>';
+  overlay.appendChild(liveFull);
+  const liveFullVideo = liveFull.querySelector(".sb-livefull-video");
+  liveFullVideo.muted = true;
+  liveFullVideo.playsInline = true;
+  function openLiveFull() {
+    if (!liveCamOn || !livePreview.srcObject) return;
+    if (liveFullVideo.srcObject !== livePreview.srcObject) liveFullVideo.srcObject = livePreview.srcObject;
+    liveFull.classList.remove("hidden");
+    const p = liveFullVideo.play();
+    if (p && p.catch) p.catch(() => {});
+  }
+  function closeLiveFull() {
+    liveFull.classList.add("hidden");
+    try { liveFullVideo.pause(); } catch (e) {}
+    liveFullVideo.srcObject = null;
+  }
+  // Taps on the full view never reach the board underneath.
+  ["click", "pointerdown", "touchstart"].forEach(ev =>
+    liveFull.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
+  liveFull.querySelector(".sb-livefull-close").addEventListener("click", closeLiveFull);
 
   // ---- Instant replay ----
   // While Live is on, the phone keeps the recent video on the device (nothing
@@ -218,8 +256,10 @@ let scoreboardSaveCallback = null;
   function openReplay() {
     if (replayOpen()) return;
     livePreviewWrap.classList.add("is-busy");
+    liveFull.classList.add("is-busy");
     captureReplay().then(blob => {
       livePreviewWrap.classList.remove("is-busy");
+      liveFull.classList.remove("is-busy");
       if (!blob) {
         alert(typeof MediaRecorder === "function"
           ? "Nothing recorded yet. Give it a second, then tap again."
@@ -252,7 +292,8 @@ let scoreboardSaveCallback = null;
     if (replayUrl) { URL.revokeObjectURL(replayUrl); replayUrl = null; }
     replayEl.classList.add("hidden");
   }
-  livePreviewWrap.addEventListener("click", (e) => { e.stopPropagation(); if (liveCamOn) openReplay(); });
+  livePreviewWrap.addEventListener("click", (e) => { e.stopPropagation(); if (liveCamOn) openLiveFull(); });
+  liveFull.querySelector(".sb-livefull-replay").addEventListener("click", () => { if (liveCamOn) openReplay(); });
   // Taps on the replay never reach the board underneath.
   ["click", "pointerdown", "touchstart"].forEach(ev =>
     replayEl.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
@@ -293,6 +334,7 @@ let scoreboardSaveCallback = null;
     liveCamOn = false;
     liveCamBusy = false;
     closeReplay();
+    closeLiveFull();
     stopReplayBuffer();
     livePreview.srcObject = null;
     paintLiveCam();
@@ -328,6 +370,7 @@ let scoreboardSaveCallback = null;
       const p = livePreview.play();
       if (p && p.catch) p.catch(() => {});
       paintLiveCam();
+      openLiveFull();
     }).catch(err => {
       settle();
       if (liveCamCtl !== ctl) return;
@@ -403,9 +446,16 @@ let scoreboardSaveCallback = null;
     updateDisplay();
   }
 
+  // The save check only shows once there is a score to save: a 0-0 board
+  // has nothing to record, and an accidental tap used to mark the match
+  // Completed with no score at all.
+  function paintSaveBtn() {
+    closeBtn?.classList.toggle("hidden", !scoreboardSaveCallback || (scoreA === 0 && scoreB === 0));
+  }
   function updateDisplay() {
     scoreAEl.textContent = scoreA;
     scoreBEl.textContent = scoreB;
+    paintSaveBtn();
     if (roundEl) roundEl.textContent = `${ordinal(currentRound())} Round`;
     if (beyEl) beyEl.textContent = `${ordinal(currentBey())} Bey`;
     if (typeof scoreboardScoreChange === "function") {
@@ -1574,6 +1624,7 @@ let scoreboardSaveCallback = null;
   let pendingResetOnPortrait = false;
 
   closeBtn?.addEventListener("click", () => {
+    if (scoreA === 0 && scoreB === 0) { paintSaveBtn(); return; } // nothing scored yet
     const cb = scoreboardSaveCallback;
     scoreboardSaveCallback = null;
     scoreboardCancelCallback = null; // saved, so the dismiss hook must not fire
@@ -1821,7 +1872,7 @@ let scoreboardSaveCallback = null;
     scoreboardScoreChange = typeof onScoreChange === "function" ? onScoreChange : null;
     updateDisplay();
     scoreboardSaveCallback = typeof onSave === "function" ? onSave : null;
-    closeBtn?.classList.toggle("hidden", !scoreboardSaveCallback);
+    paintSaveBtn();
     // Only a match with a save target can go live on camera.
     setBoardLiveCam(scoreboardSaveCallback && opts ? opts.liveCam : null);
     // Set before arming, since arming is what reads it.

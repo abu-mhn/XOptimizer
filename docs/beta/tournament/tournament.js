@@ -779,9 +779,16 @@ function clearSwissMatchLiveScore(matchId) {
 // wrong way to go and look at another tournament. Browse just steps out: the
 // room isn't left, nothing is removed, and tapping the tournament again (or
 // its link) takes you straight back in with the same role.
+// Leave (for anyone but the host) now just steps out, keeping a registration,
+// which is what Browse used to do — two buttons doing the same thing read as
+// a puzzle. The one thing Leave did differently, cancelling your registration,
+// is its own clearly named button: Withdraw, shown only while registration is
+// open and you are actually registered.
 function renderSwissBrowseButton() {
   if (!swissEditCode || swissArchiveView || swissIsHost || isSwissAdmin()) return "";
-  return `<button type="button" id="swiss-browse" class="btn btn-icon-sm" aria-label="Browse other tournaments" title="See other tournaments — you stay registered in this one"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span class="swiss-toolbar-btn-label">Browse</span></button>`;
+  const st = loadSwiss();
+  if (!isRegisteringPhase(st) || !findMyRegistrantIds(st, swissEditCode).length) return "";
+  return `<button type="button" id="swiss-withdraw" class="btn btn-icon-sm swiss-withdraw-btn" aria-label="Withdraw from this tournament" title="Cancel your registration and leave"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-3.9 3.1-7 7-7s7 3.1 7 7"/><path d="M17 8l5 5M22 8l-5 5"/></svg><span class="swiss-toolbar-btn-label">Withdraw</span></button>`;
 }
 function browseOtherTournaments() {
   disconnectSwissRoom();
@@ -2173,7 +2180,10 @@ function reopenSwissRegistration() {
   renderSwiss();
 }
 
-function resetSwiss() {
+function resetSwiss(opt) {
+  // opt "withdraw" comes from the Withdraw button; the click handlers that
+  // pass an Event mean the plain Leave / Reset button.
+  const withdraw = opt === "withdraw";
   const state = loadSwiss();
   const hasAny = state.groups || Object.keys(state.matches || {}).length > 0 || isRegisteringPhase(state);
   const inRoom = !!swissEditCode;
@@ -2183,6 +2193,9 @@ function resetSwiss() {
   // meaningful for non-hosts during the registering phase: hosts use
   // the X-next-to-name button, and a started tournament can't have its
   // registrants pulled out mid-flight without breaking pairings.
+  // Leave, for anyone but the host or an admin, just steps out: the room
+  // isn't left behind for good and a registration stays (Withdraw removes it).
+  if (inRoom && !actsAsHost && !withdraw) { browseOtherTournaments(); return; }
   const canSelfCancel = inRoom && !actsAsHost && isRegisteringPhase(state);
   const myRegIds = canSelfCancel ? findMyRegistrantIds(state, swissEditCode) : [];
   // The dialog only describes the live room being torn down. Past
@@ -2196,7 +2209,7 @@ function resetSwiss() {
 The room is deleted and it leaves Open Tournaments. Registrants and scores in it are removed. This can't be undone.`;
   } else if (inRoom && !swissIsHost) {
     promptMsg = myRegIds.length
-      ? "Leave this live room? Your registration will be removed too."
+      ? "Withdraw from this tournament?\n\nYour registration will be removed and you leave the room."
       : "Leave this live room?";
   } else if (isRegisteringPhase(state)) {
     promptMsg = "Cancel this tournament and close registration? Past tournaments in your history won't be affected.";
@@ -2502,6 +2515,140 @@ function setMatchCalled(matchId, on) {
     swissCoHostUidReady
       .then(() => swissRoomRef.update(updates))
       .catch(e => console.warn("Mark as Live push failed:", e));
+  }
+  renderSwiss();
+}
+
+// ===== Reopen Match =====
+// An organizer can take a completed match back: its score is cleared and it
+// goes back to LIVE (the same "called" state as Mark as Live, waiting for a
+// judge), so a judge can score it again. What the result already set in
+// motion is pulled back first:
+//  - Knockout: the winner / loser are taken back out of the next matches.
+//    Refused if one of those has already been played — reopen that first.
+//    A grand-final reset created by this result is removed (if unplayed).
+//  - Group stage: if the knockout was already drawn from the group results
+//    and none of it has been played, the draw is removed; it is drawn again
+//    automatically when the group stage completes again.
+// A finished tournament can't be reopened. Win rates stay counted once (the
+// match keeps its counted flag), so a re-score never counts twice.
+function showSwissConfirm(title, text, okLabel, onYes) {
+  let overlay = document.getElementById("swiss-confirm-popup");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.id = "swiss-confirm-popup";
+    overlay.className = "popup-overlay hidden";
+    overlay.innerHTML = `
+      <div class="popup-card swiss-confirm-card" role="dialog" aria-modal="true">
+        <h2 class="popup-title" data-confirm-title></h2>
+        <p class="popup-text" data-confirm-text></p>
+        <div class="popup-actions swiss-confirm-actions">
+          <button type="button" class="btn popup-cancel" data-confirm="no">Cancel</button>
+          <button type="button" class="btn swiss-confirm-ok" data-confirm="yes"></button>
+        </div>
+      </div>`;
+    document.body.appendChild(overlay);
+  }
+  overlay.querySelector("[data-confirm-title]").textContent = title;
+  overlay.querySelector("[data-confirm-text]").textContent = text;
+  overlay.querySelector('[data-confirm="yes"]').textContent = okLabel;
+  const close = () => overlay.classList.add("hidden");
+  overlay.onclick = (e) => {
+    if (e.target === overlay) { close(); return; }
+    const b = e.target.closest("[data-confirm]");
+    if (!b) return;
+    close();
+    if (b.dataset.confirm === "yes") onYes();
+  };
+  overlay.classList.remove("hidden");
+}
+
+function matchHasResult(m) {
+  return !!m && m.scoreA != null && m.scoreB != null;
+}
+
+// Returns a reason string when the match can't be reopened, else "".
+function reopenBlockReason(s, matchId) {
+  const m = s.matches && s.matches[matchId];
+  if (!m || m.bye || !matchHasResult(m)) return "This match has no result to reopen.";
+  if (swissArchiveView || isTournamentComplete(s)) return "This tournament has finished, so its matches can't be reopened.";
+  if (m.bracket) {
+    const prop = getBracketPropagation(m.round, m.bracketIndex, s);
+    const next = [prop && prop.winner, prop && prop.loser].filter(Boolean);
+    for (const t of next) {
+      const d = s.matches[t.toId];
+      if (d && (d.scoreA != null || d.scoreB != null || d.startedAt)) {
+        const label = matchWhereLabel(d) || "the next match";
+        return `${label} already used this result. Reopen that match first.`;
+      }
+    }
+    const gf2 = s.matches["bracket-gf2-0"];
+    if (m.round === "gf" && gf2 && (matchHasResult(gf2) || gf2.startedAt)) {
+      return "The grand final reset has already started. Reopen it first.";
+    }
+  } else if (hasSwissBracket(s)) {
+    const started = Object.keys(s.matches).some(k => {
+      if (!k.startsWith("bracket-")) return false;
+      const b = s.matches[k];
+      return b && !b.bye && (matchHasResult(b) || b.startedAt);
+    });
+    if (started) return "The knockout has already started, so group matches can't be reopened.";
+  }
+  return "";
+}
+
+function reopenSwissMatch(matchId) {
+  if (swissEditCode && !swissCanEdit) { notifyCoHostEditBlocked(); return; }
+  const s = loadSwiss();
+  const why = reopenBlockReason(s, matchId);
+  if (why) { alert(why); return; }
+  const m = s.matches[matchId];
+  const updates = {};
+  const path = `matches/${matchId}/`;
+
+  if (m.bracket) {
+    const prop = getBracketPropagation(m.round, m.bracketIndex, s);
+    [prop && prop.winner, prop && prop.loser].filter(Boolean).forEach(t => {
+      const d = s.matches[t.toId];
+      if (d && d[t.slot] != null) {
+        d[t.slot] = null;
+        updates[`matches/${t.toId}/${t.slot}`] = null;
+      }
+    });
+    if (m.round === "gf" && s.matches["bracket-gf2-0"]) {
+      delete s.matches["bracket-gf2-0"];
+      updates["matches/bracket-gf2-0"] = null;
+    }
+  } else if (hasSwissBracket(s)) {
+    // Unplayed knockout drawn from the old group results: remove it so it is
+    // drawn again from the corrected standings.
+    Object.keys(s.matches).forEach(k => {
+      if (!k.startsWith("bracket-")) return;
+      delete s.matches[k];
+      updates["matches/" + k] = null;
+    });
+  }
+
+  const now = Date.now();
+  m.scoreA = null;
+  m.scoreB = null;
+  m.startedAt = now;
+  m.calledAt = now;
+  delete m.judge;
+  Object.assign(updates, {
+    [path + "scoreA"]: null,
+    [path + "scoreB"]: null,
+    [path + "startedAt"]: now,
+    [path + "calledAt"]: now,
+    [path + "judge"]: null
+  });
+  if (swissLiveMatchId === matchId) swissLiveMatchId = null;
+  clearSwissMatchLiveScore(matchId);
+  persistSwiss(s);
+  if (swissRoomRef && swissCanEdit) {
+    swissCoHostUidReady
+      .then(() => swissRoomRef.update(updates))
+      .catch(e => console.warn("Reopen match push failed:", e));
   }
   renderSwiss();
 }
@@ -3007,7 +3154,7 @@ function assignMatchJudge(matchId, name) {
 // room was never written to Past Tournaments and resetting it really would
 // lose something.
 function swissExitButtonState(state, isHostHere, inRoom) {
-  if (!isHostHere) return { label: "Leave", title: "Leave Room", done: false };
+  if (!isHostHere) return { label: "Leave", title: "Step out — you stay registered; tap the tournament to come back", done: false };
   const finished = inRoom && typeof isTournamentComplete === "function" &&
     isTournamentComplete(state);
   return finished
@@ -6637,7 +6784,7 @@ function renderSwiss() {
         </div>
         <div class="swiss-empty">Waiting for host to start the tournament…</div>
       `;
-      view.querySelector("#swiss-clear")?.addEventListener("click", resetSwiss); view.querySelector("#swiss-browse")?.addEventListener("click", browseOtherTournaments);
+      view.querySelector("#swiss-clear")?.addEventListener("click", resetSwiss); view.querySelector("#swiss-withdraw")?.addEventListener("click", () => resetSwiss("withdraw"));
       bindSwissRoomBadge(view);
     } else {
       view.innerHTML = "";
@@ -6980,7 +7127,7 @@ function renderSwiss() {
   view.querySelectorAll(".swiss-group-progress-edit").forEach(btn => {
     btn.addEventListener("click", showEditRoundCountPopup);
   });
-  view.querySelector("#swiss-clear")?.addEventListener("click", resetSwiss); view.querySelector("#swiss-browse")?.addEventListener("click", browseOtherTournaments);
+  view.querySelector("#swiss-clear")?.addEventListener("click", resetSwiss); view.querySelector("#swiss-withdraw")?.addEventListener("click", () => resetSwiss("withdraw"));
   view.querySelector("#swiss-leave")?.addEventListener("click", leaveSwissRoomAsHost);
   view.querySelector("#swiss-archive-back")?.addEventListener("click", exitArchiveView);
 
@@ -7667,7 +7814,7 @@ function bindSwissRegisteringHandlers(view, state) {
   }
   // Re-apply any active search / row filter after a (re-)render.
   if (regSearch || regFilterBtns.length) applySwissRegFilters(view);
-  view.querySelector("#swiss-clear")?.addEventListener("click", resetSwiss); view.querySelector("#swiss-browse")?.addEventListener("click", browseOtherTournaments);
+  view.querySelector("#swiss-clear")?.addEventListener("click", resetSwiss); view.querySelector("#swiss-withdraw")?.addEventListener("click", () => resetSwiss("withdraw"));
   view.querySelector("#swiss-leave")?.addEventListener("click", leaveSwissRoomAsHost);
   view.querySelector("#swiss-edit-mode")?.addEventListener("click", showSwissFormatPopup);
   view.querySelector("#swiss-edit-groups")?.addEventListener("click", () => {
@@ -11482,12 +11629,16 @@ function showBeyCheckPopup(matchId) {
     boardBtn.parentNode.insertBefore(callBtn, boardBtn);
   }
   const unscored = match.scoreA == null && match.scoreB == null;
-  const callMode = !unscored ? "" : !match.startedAt ? "on" : match.calledAt ? "off" : "";
+  const callMode = matchHasResult(match) ? "reopen"
+    : !unscored ? "" : !match.startedAt ? "on" : match.calledAt ? "off" : "";
   if (callBtn) {
     callBtn.classList.toggle("hidden", !callMode);
     callBtn.classList.toggle("is-remove", callMode === "off");
-    callBtn.textContent = callMode === "off" ? "Remove Live" : "Mark as Live";
-    callBtn.title = callMode === "off"
+    callBtn.classList.toggle("is-reopen", callMode === "reopen");
+    callBtn.textContent = callMode === "reopen" ? "Reopen Match" : callMode === "off" ? "Remove Live" : "Mark as Live";
+    callBtn.title = callMode === "reopen"
+      ? "Clear this result and put the match back on Live to score again"
+      : callMode === "off"
       ? "Take this match off the Live list"
       : "Show this match as LIVE now, before a judge opens it";
   }
@@ -11656,7 +11807,14 @@ function showBeyCheckPopup(matchId) {
   // comes off live only when its score is saved.
   if (boardBtn) boardBtn.onclick = () => { close(); startSwissMatch(matchId); };
   scoreBtn.onclick = () => { close(); showManualScorePopup(matchId); };
-  if (callBtn && callMode) callBtn.onclick = () => { close(); setMatchCalled(matchId, callMode === "on"); };
+  if (callBtn && callMode) callBtn.onclick = () => {
+    close();
+    if (callMode !== "reopen") { setMatchCalled(matchId, callMode === "on"); return; }
+    const why = reopenBlockReason(loadSwiss(), matchId);
+    if (why) { alert(why); return; }
+    showSwissConfirm("Reopen Match", "Are you sure you want to reopen this match? Its score will be cleared and it goes back to Live so the judge can score it again.",
+      "Reopen", () => reopenSwissMatch(matchId));
+  };
 }
 
 // Type-the-number scoring. Skips the scoreboard entirely and commits straight
@@ -13821,78 +13979,73 @@ window.addEventListener("userprofilechange", maybeRunBattleRoyaleSeasonRollover)
 
   const JUDGE_MANUAL_TABS = [
     { id: "create", label: "Create", body: `
-      <p class="jm-lead">Creating a tournament needs the <strong>Judge</strong> tag. A Head Judge counts;
-      a <strong>Guest Judge</strong> does not — they can be invited to co-host someone else's
-      tournament, but the Create button stays hidden for them.</p>
+      <p class="jm-lead">You need the <strong>Judge</strong> or <strong>Head Judge</strong> tag to create a
+      tournament. A Guest Judge can co-host, but can't create one.</p>
       <ol class="jm-steps">
-        <li><strong>Create Tournament</strong> — pick the format first: Swiss, Swiss + knockout,
-        single or double elimination, round-robin groups. Set the rounds, group count and how deep the
-        placings go.</li>
-        <li><strong>Participant cap</strong> — optional. Registration closes itself when the room is
-        full, and you can change the cap later from the registration screen.</li>
-        <li><strong>Open or closed</strong> — open tournaments are listed publicly; closed ones are
-        join-by-code only, and Share includes that code for you.</li>
-        <li><strong>Event details</strong> — date, time, stadium, rule and a remark. Asked once, here,
-        so <strong>Share</strong> never stops to ask again. Leave any of it blank if you do not know yet.</li>
+        <li><strong>Pick a format</strong><span>Swiss, Swiss + knockout, single or double elimination, or
+        round-robin groups.</span></li>
+        <li><strong>Set a player cap</strong> (optional)<span>Registration closes by itself when it's full.
+        You can change it later.</span></li>
+        <li><strong>Open or closed</strong><span>Open = listed for everyone. Closed = join by code only.</span></li>
+        <li><strong>Event details</strong><span>Date, time, stadium, rule and a note. Leave blank anything
+        you don't know yet.</span></li>
       </ol>
-      <p class="jm-note">Got the date wrong? <strong>Details</strong>, next to Share, reopens that form
-      any time.</p>` },
+      <p class="jm-note">Made a mistake? Tap <strong>Details</strong> (next to Share) to edit it any time.</p>` },
 
     { id: "register", label: "Register", body: `
       <ol class="jm-steps">
-        <li><strong>Share the code.</strong> Share copies a message with the join code. Players open the
-        Tournament tab, tap your room in Open Tournaments and register themselves with their deck.</li>
-        <li><strong>Add people yourself.</strong> Bulk Guests takes a list of names, one per line, up to 50
-        at a time. A name that matches a registered account picks up that account's pinned deck
-        automatically.</li>
-        <li><strong>Co-hosts.</strong> Invite them by username in the Sub-hosts popup — anyone tagged
-        Judge, Head Judge, Guest Judge or Keeper appears in the typeahead. A co-host can score, add and
-        remove players; only you can reset the room.</li>
-        <li><strong>Fees.</strong> Invite a <strong>Keeper</strong> as a co-host and they can mark who has
-        paid. The count shows "· N paid", and unpaid names stay listed for you even after the tournament
-        starts.</li>
-        <li><strong>Banned parts.</strong> Pick parts nobody may use. Registration blocks a deck containing
-        one; Bey Check warns you but still lets you record it.</li>
+        <li><strong>Share</strong><span>Sends a link with the join code. Players open it and register
+        with their deck.</span></li>
+        <li><strong>Bulk Guests</strong><span>Add up to 50 names at once, one per line.</span></li>
+        <li><strong>Sub-hosts</strong><span>Invite co-hosts by username. They can score and add players —
+        only you can reset.</span></li>
+        <li><strong>Fees</strong><span>Invite a <strong>Keeper</strong> as co-host to tick who has paid.</span></li>
+        <li><strong>Banned parts</strong><span>Decks with a banned part can't register.</span></li>
       </ol>
-      <p class="jm-note">Players are asked once to confirm the deck on record is the one they are actually
-      playing, so fewer of them turn up registered with last month's deck.</p>` },
+      <p class="jm-note">Players: <strong>Leave</strong> steps out but keeps your spot.
+      <strong>Withdraw</strong> removes your registration.</p>` },
 
     { id: "run", label: "Run", body: `
       <ol class="jm-steps">
-        <li><strong>Start</strong> builds the groups or bracket from whoever is registered. Registration
-        closes at that point — <strong>Reopen</strong> puts it back without losing anybody.</li>
-        <li><strong>Tap a match</strong> to open Bey Check: both decks, pre-filled from what they
-        registered, with any banned part flagged. Change a deck here if a player has switched.</li>
-        <li><strong>Score it</strong> on the number pad, or turn your phone sideways for the full
-        scoreboard. Tournament matches skip the Ready screen and the 3-2-1 — it is yours to call.</li>
-        <li><strong>Calling Monitor</strong> puts the live match and what is next on a second screen or
-        projector, with the assigned judge beside each queued match.</li>
-        <li><strong>Put a judge on a match.</strong> If you are a <strong>Head Judge</strong> hosting, every
-        unscored match card has a chip underneath: tap it and name a co-host. They can then open only that
-        match until it is scored, and everyone can see whose it is.</li>
+        <li><strong>Start</strong><span>Builds the groups or bracket and closes registration.</span></li>
+        <li><strong>Tap a match</strong><span>Opens Bey Check with both decks. Fix a deck here if a player
+        switched.</span></li>
+        <li><strong>Mark as Live</strong><span>Shows the match as LIVE so players know it's being
+        called.</span></li>
+        <li><strong>Score it</strong><span>Use the number pad, or turn your phone sideways for the full
+        scoreboard. The <strong>✓</strong> only appears once a score is entered.</span></li>
+        <li><strong>Live camera</strong><span>Turn on Live to film the match. Tap the preview for full
+        screen, and use <strong>Replay</strong> to check a disputed finish.</span></li>
+        <li><strong>Assign a judge</strong> (Head Judge)<span>Tap the chip under a match to give it to a
+        co-host.</span></li>
       </ol>
-      <p class="jm-note">A player who changes their own deck mid-tournament is announced to you with a
-      toast — check it at Bey Check before their next match.</p>` },
+      <p class="jm-note"><strong>Calling Monitor</strong> shows the live match and what's next on a second
+      screen or projector.</p>` },
+
+    { id: "fix", label: "Fix", body: `
+      <ul class="jm-list">
+        <li><strong>Wrong score</strong><span>Tap the match → <strong>Reopen Match</strong> → confirm. The
+        score is cleared and it goes back to Live to be scored again.</span></li>
+        <li><strong>Reopen refused?</strong><span>A later match already used the result — reopen that one
+        first. Group matches lock once the knockout starts.</span></li>
+        <li><strong>Who saved a score?</strong><span>Tap <strong>Log</strong> to see every saved score, by
+        whom and when.</span></li>
+        <li><strong>Wrong draw</strong><span><strong>Reshuffle</strong> redraws round one;
+        <strong>Move</strong> shifts a player to another group — only while it's still safe.</span></li>
+        <li><strong>Player dropped out</strong><span>They open the tournament again and rejoin.</span></li>
+        <li><strong>Stuck</strong><span><strong>Reset</strong> clears the live room.</span></li>
+      </ul>` },
 
     { id: "finish", label: "Finish", body: `
       <ol class="jm-steps">
-        <li><strong>Results are saved the moment the final standings appear</strong>, into Past
-        Tournaments. Nothing you do afterwards loses them.</li>
-        <li><strong>Leave</strong> — the red Reset turns into a green Leave once the tournament is
-        finished, because there is nothing left to reset. It closes the live room and nothing more.</li>
-        <li><strong>Forgot to close it?</strong> Any finished tournament still sitting open is closed
-        automatically at midnight, Malaysia time.</li>
+        <li><strong>Results save automatically</strong><span>As soon as the final standings appear, they
+        go to Past Tournaments.</span></li>
+        <li><strong>Leave</strong><span>Once finished, Reset turns into a green Leave. It closes the room —
+        results stay safe.</span></li>
+        <li><strong>Forgot to close it?</strong><span>Finished rooms close themselves at midnight
+        (Malaysia time).</span></li>
       </ol>
-      <h4 class="jm-h">When something goes wrong</h4>
-      <ul class="jm-list">
-        <li><strong>A player dropped out of the room.</strong> They can open the tournament again and
-        rejoin their matches — registration being closed does not lock out someone already in it.</li>
-        <li><strong>Wrong score.</strong> Tap the match again and re-enter it; standings recompute.</li>
-        <li><strong>Wrong draw.</strong> Reshuffle re-draws round one; Move shifts a player between
-        groups. Both only while that is still safe to do.</li>
-        <li><strong>Stuck.</strong> Reset clears the live room. On a finished tournament that is only the
-        room — the results are already archived.</li>
-      </ul>` },
+      <p class="jm-note">Finished tournaments can't be reopened.</p>` },
   ];
 
   function buildJudgeManualPopup() {

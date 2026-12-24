@@ -77,22 +77,22 @@
   // the manual ones below.
   const RULES_QUESTIONS = [
     {
-      q: "How many points does a Survivor Finish score?",
+      q: "How many points does a Spin Finish score?",
       o: ["1 point", "2 points", "3 points", "No points"],
       a: 0,
-      why: "A Survivor Finish is 1 point — your Beyblade is still spinning after your opponent's has stopped.",
+      why: "A Spin Finish is 1 point — your Beyblade is still spinning after your opponent's has stopped.",
     },
     {
       q: "Your opponent's Beyblade is knocked out of the main play area into the side pocket. What is that worth?",
       o: ["1 point", "2 points", "3 points", "4 points"],
       a: 1,
-      why: "A Knockout Finish is 2 points.",
+      why: "An Over Finish is 2 points.",
     },
     {
       q: "How many points is a Burst Finish?",
       o: ["1 point", "2 points", "3 points", "It ends the match"],
       a: 1,
-      why: "A Burst Finish is 2 points — the same as a Knockout.",
+      why: "A Burst Finish is 2 points — the same as an Over Finish.",
     },
     {
       q: "A Beyblade is sent into the central Xtreme pocket by an Xtreme Dash. What is that worth?",
@@ -151,10 +151,15 @@
       why: "Modified parts are strictly illegal, with no agreement between bladers that can permit them.",
     },
     {
-      q: "Which specific part is universally banned in competitive play?",
-      o: ["Metal Needle", "Rubber Accel", "High Taper", "Metal Ball"],
+      q: "A blader on 2 points wins the next battle with a Burst Finish. What happens?",
+      o: [
+        "They reach 4 points and win the match",
+        "They go to 3 points — a Burst only counts 1 near the end",
+        "Nothing changes until both bladers have launched again",
+        "The battle is replayed, because the match point must be a Spin Finish",
+      ],
       a: 0,
-      why: "The Metal Needle bit is banned outright.",
+      why: "A Burst Finish is 2 points, so 2 + 2 = 4 — first to 4 points takes the match.",
     },
   ];
 
@@ -269,12 +274,134 @@
     },
   ];
 
+  // Running matches with the newer tools: reopening a result, Mark as Live,
+  // the scoreboard's save check, the score log and the replay. Head Judge
+  // paper only — these are the calls a Head Judge gets asked about.
+  const OPERATIONS_QUESTIONS = [
+    {
+      q: "A completed match was scored wrongly and the tournament is still running. How do you clear the score and send it back to the judge?",
+      o: [
+        "Reset the whole tournament",
+        "Tap the match, choose Reopen Match and confirm",
+        "Ask the player to re-register",
+        "Delete the match from the Log",
+      ],
+      a: 1,
+      why: "Reopen Match clears the score and puts the match back on Live, waiting for a judge to score it again.",
+    },
+    {
+      q: "What happens to a match the moment it is reopened?",
+      o: [
+        "It is removed from the bracket",
+        "Its score is cleared and it goes back to Live, waiting for a judge",
+        "It is marked as a draw",
+        "Both players get a bye",
+      ],
+      a: 1,
+      why: "It returns to Live with no judge on it, just like Mark as Live — any judge can open it and score it again.",
+    },
+    {
+      q: "You try to reopen a quarter-final, but the semifinal its winner went into has already been played. What happens?",
+      o: [
+        "The quarter-final reopens and the semifinal is deleted",
+        "It is refused — reopen the semifinal first",
+        "Both matches reopen together",
+        "The semifinal result is kept and the quarter-final is replayed anyway",
+      ],
+      a: 1,
+      why: "A result that a later match has already used can't be pulled back. Reopen the later match first, then this one.",
+    },
+    {
+      q: "Can a group-stage match be reopened once the knockout has started?",
+      o: [
+        "Yes, at any time",
+        "No — not once a knockout match has been played or started",
+        "Only by the player who lost it",
+        "Only if both players agree",
+      ],
+      a: 1,
+      why: "Before the knockout starts, reopening removes the unplayed draw so it is redrawn from the corrected standings. Once it has started, the group results are locked in.",
+    },
+    {
+      q: "Can you reopen a match in a tournament that has finished and moved to Past?",
+      o: [
+        "Yes, from the Past tab",
+        "No — finished tournaments can't be reopened",
+        "Only the final can be reopened",
+        "Yes, but only within 24 hours",
+      ],
+      a: 1,
+      why: "Once a tournament is complete its results are archived, and its matches can no longer be reopened.",
+    },
+    {
+      q: "What does Mark as Live do?",
+      o: [
+        "Starts the scoreboard for you",
+        "Shows the match as LIVE before any judge opens it",
+        "Saves a 0–0 result",
+        "Streams your camera to the Calling Monitor",
+      ],
+      a: 1,
+      why: "The organizer calls the match: it shows as LIVE on the Live screen and the Calling Monitor right away, and a judge then taps it to score.",
+    },
+    {
+      q: "On the scoreboard, when does the ✓ (save) button appear?",
+      o: [
+        "As soon as the board opens",
+        "Only once a score has been entered",
+        "Only after 4 points",
+        "Only after the Ready countdown",
+      ],
+      a: 1,
+      why: "At 0–0 there is nothing to save, so the ✓ stays hidden — an accidental tap can't mark a match Completed with no score.",
+    },
+    {
+      q: "Where do you check who saved a score, how, and when?",
+      o: [
+        "The Log button on the tournament",
+        "The player's profile",
+        "The Calling Monitor",
+        "Past Tournaments only",
+      ],
+      a: 0,
+      why: "The Score log lists every saved score, newest first, with who saved it and whether it changed an earlier result.",
+    },
+    {
+      q: "A finish is disputed and the judge has Live on. What does Replay show?",
+      o: [
+        "A recording uploaded to the server",
+        "The last moments recorded on the judge's own phone",
+        "The other judge's camera",
+        "Nothing — Replay only works after the match is saved",
+      ],
+      a: 1,
+      why: "While Live is on, the phone keeps the recent video on the device — nothing is uploaded — so the judge can step back through the last moments.",
+    },
+    {
+      q: "While registration is open, a registered player wants to look at another tournament but keep their spot. What should they tap?",
+      o: [
+        "Withdraw",
+        "Leave",
+        "Reset",
+        "They can't — they must stay in the tournament",
+      ],
+      a: 1,
+      why: "Leave just steps out and keeps the registration; tapping the tournament again takes them back in. Withdraw is the one that removes the registration.",
+    },
+  ];
+
   // ---- the two exams ----
   //
   // Same engine, different papers. A Judge sitting the Head Judge exam is
   // being asked whether they can RUN the thing, not just score it, so the
   // paper adds the manual questions, runs longer, and has no consolation
   // role: they already hold Judge, and there is no rung between.
+  // 30 seconds a question, never under 5 minutes: enough to read and think
+  // (the Manual questions are long), not just to click through answers
+  // someone has memorised.
+  function examMs(questions) {
+    return Math.max(5, Math.ceil(questions * 0.5)) * 60 * 1000;
+  }
   const EXAMS = {
     judge: {
       id: "judge",
@@ -282,7 +409,7 @@
       earns: JUDGE_TAG,
       consolation: GUEST_TAG,
       requires: null,
-      ms: 1 * 60 * 1000,
+      get ms() { return examMs(this.pool().length); },
       pool: () => RULES_QUESTIONS.slice(),
     },
     head: {
@@ -290,11 +417,10 @@
       title: "The Head Judge exam",
       earns: HEAD_TAG,
       consolation: null,
+      passPct: 0.9,                 // 27 of 30: a strong paper, not a flawless one
       requires: JUDGE_TAG,
-      // Twice the paper, three times the clock: the manual questions take
-      // longer to read than "how many points is a Burst Finish".
-      ms: 3 * 60 * 1000,
-      pool: () => RULES_QUESTIONS.concat(MANUAL_QUESTIONS),
+      get ms() { return examMs(this.pool().length); },
+      pool: () => RULES_QUESTIONS.concat(MANUAL_QUESTIONS, OPERATIONS_QUESTIONS),
     },
   };
 
@@ -325,6 +451,14 @@
 
   let ranking = null;              // aggregated judgeStats, once read
   let rankingError = "";
+
+  // Head Judge paper gates: a track record first, and a day's wait after a
+  // failed sitting. myRecord is how many tournaments this account has hosted
+  // or co-hosted (judgeStats/{uid}); null until read.
+  const HEAD_MIN_EVENTS = 5;
+  const HEAD_RETRY_MS = 24 * 60 * 60 * 1000;
+  let myRecord = null;
+  let myRecordFor = "";
 
   let queue = null;                // every application, for a Head Judge
   let queueError = "";
@@ -395,8 +529,13 @@
   // A judge's calls are not partially right, so the full role takes every
   // answer. The Judge exam has a consolation below it; the Head Judge exam
   // has none, because the person sitting it already holds the rung below.
+  // How many right answers the full role needs: every one on the Judge
+  // paper, the exam's pass mark (90%) on the Head Judge paper.
+  function needFor(exam, n) {
+    return exam && exam.passPct ? Math.ceil(n * exam.passPct) : n;
+  }
   function roleFor(s, exam) {
-    if (s === paper.length) return exam.earns;
+    if (s >= needFor(exam, paper.length)) return exam.earns;
     return exam.consolation;        // null on the Head Judge paper
   }
 
@@ -416,10 +555,56 @@
     return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0");
   }
 
+  // ---- Head Judge gates ----
+  function headFailKey() {
+    const u = me();
+    return u ? "xopt:headExamFailedAt:" + u.uid : "";
+  }
+  function headRetryLeft() {
+    const k = headFailKey();
+    if (!k) return 0;
+    let at = 0;
+    try { at = Number(localStorage.getItem(k)) || 0; } catch (e) {}
+    return Math.max(0, at + HEAD_RETRY_MS - Date.now());
+  }
+  function loadMyRecord() {
+    const u = me();
+    const d = db();
+    if (!u || !d) { myRecord = 0; return Promise.resolve(); }
+    if (myRecordFor === u.uid && myRecord !== null) return Promise.resolve();
+    myRecordFor = u.uid;
+    return d.ref("judgeStats/" + u.uid).once("value")
+      .then(snap => { myRecord = snap.numChildren(); })
+      .catch(() => { myRecord = 0; });
+  }
+  // Why this account can't sit the Head Judge paper right now, or "". A
+  // Head Judge re-sitting it as a refresher is never held back.
+  function headGate(exam) {
+    if (!exam || exam.id !== "head" || holds(HEAD_TAG)) return "";
+    if (myRecord === null) return "Checking your tournament record\u2026";
+    if (myRecord < HEAD_MIN_EVENTS) {
+      return `The Head Judge paper opens after you have hosted or co-hosted ${HEAD_MIN_EVENTS} tournaments \u2014 you have ${myRecord} so far.`;
+    }
+    const left = headRetryLeft();
+    if (left > 0) {
+      const h = Math.floor(left / 3600000), m = Math.ceil((left % 3600000) / 60000);
+      return `A failed Head Judge paper can be sat again after 24 hours \u2014 ${h ? h + "h " : ""}${m}m to go.`;
+    }
+    return "";
+  }
+
+  // Each question's options in a fresh order too, with the answer index moved
+  // to match, so "it's always the second one" is not something to learn.
+  function shuffleOptions(q) {
+    const order = shuffled(q.o.map((_, i) => i));
+    return { q: q.q, o: order.map(i => q.o[i]), a: order.indexOf(q.a), why: q.why };
+  }
+
   function startExam() {
     const exam = currentExam();
+    if (headGate(exam)) { phase = "intro"; render(); return; }
     examId = exam.id;
-    paper = shuffled(exam.pool());
+    paper = shuffled(exam.pool()).map(shuffleOptions);
     answers = [];
     outcome = null;
     errorMsg = "";
@@ -464,6 +649,11 @@
       exam: exam.id,
       role: finished ? roleFor(s, exam) : null,
     };
+    // A failed Head Judge paper (wrong answers or out of time) starts the
+    // day's wait. Not for a Head Judge sitting it as a refresher.
+    if (exam.id === "head" && !holds(HEAD_TAG) && !(finished && s >= needFor(exam, paper.length))) {
+      try { localStorage.setItem(headFailKey(), String(Date.now())); } catch (e) {}
+    }
     phase = "result";
     render();
   }
@@ -739,6 +929,10 @@
 
   function renderQuestions() {
     const graded = phase === "result";
+    // The right answers (and why) only show on a perfect paper. Otherwise the
+    // result marks each question right or wrong without giving the answer
+    // away, so a failed sitting is not a crib sheet for the next one.
+    const reveal = graded && !!outcome && outcome.finished && outcome.score >= needFor(EXAMS[outcome.exam], paper.length);
     return paper.map((q, i) => {
       const chosen = answers[i];
       const right = graded && chosen === q.a;
@@ -748,12 +942,12 @@
           <p class="judge-q-text"><span class="judge-q-n">${i + 1}</span>${esc(q.q)}</p>
           <div class="judge-q-options" role="radiogroup" aria-label="Question ${i + 1}">
             ${q.o.map((opt, oi) => `
-              <button type="button" class="judge-opt${chosen === oi ? " is-chosen" : ""}${graded && oi === q.a ? " is-answer" : ""}"
+              <button type="button" class="judge-opt${chosen === oi ? " is-chosen" : ""}${reveal && oi === q.a ? " is-answer" : ""}"
                       data-q="${i}" data-o="${oi}" role="radio"
                       aria-checked="${chosen === oi ? "true" : "false"}"
                       ${graded ? "disabled" : ""}>${esc(opt)}</button>`).join("")}
           </div>
-          ${graded ? `<p class="judge-q-why">${esc(q.why)}</p>` : ""}
+          ${reveal ? `<p class="judge-q-why">${esc(q.why)}</p>` : ""}
         </li>`;
     }).join("");
   }
@@ -817,10 +1011,13 @@
              clock starts when you press the button below, and it does not stop if you leave this tab.</p>`}
         <ul class="judge-intro-list">
           ${head
-            ? `<li><strong>Every answer right, in time</strong> — you apply as a <em>Head Judge</em>: approve
+            ? `<li><strong>At least ${needFor(exam, n)} of ${n} right, in time</strong> — you apply as a <em>Head Judge</em>: approve
                new judges, and put a named co-host on each match of a tournament you host.</li>
-               <li><strong>Anything less</strong> — nothing is filed and you stay a Judge. There is no rung
-               between the two, so this paper has no consolation.</li>`
+               <li><strong>Anything less</strong> — nothing is filed and you stay a Judge, the answers are not
+               shown, and the paper reopens after 24 hours. There is no rung between the two, so it has no
+               consolation.</li>
+               <li><strong>Before you sit it</strong> — you need to have hosted or co-hosted at least
+               ${HEAD_MIN_EVENTS} tournaments.</li>`
             : `<li><strong>Every answer right, in time</strong> — you apply as a <em>Judge</em>: create
                tournaments, co-host, and oversee Battle Royale battles.</li>
                <li><strong>All answered in time, not all right</strong> — you apply as a <em>Guest Judge</em>:
@@ -834,7 +1031,8 @@
           : "Either way, a Head Judge approves the application before the role is granted."}</p>
       </div>
       <div class="judge-actions">
-        <button type="button" class="btn" id="judge-start">${again ? "Sit the exam again" : "Start the exam"}</button>
+        ${headGate(exam) ? `<div class="judge-status is-wait">${esc(headGate(exam))}</div>` : ""}
+        <button type="button" class="btn" id="judge-start"${headGate(exam) ? " disabled" : ""}>${again ? "Sit the exam again" : "Start the exam"}</button>
       </div>`;
   }
 
@@ -865,11 +1063,12 @@
       // the answers would have been right.
       card = `<div class="judge-result is-fail">
           <strong>Time's up — ${o.answered} of ${n} answered.</strong>
-          An unfinished paper earns no role. The correct answers are below — read them and sit it again.
+          An unfinished paper earns no role. The answers aren't shown \u2014 read the rules and the Manual, then sit it again.
         </div>`;
     } else {
       const sat = EXAMS[o.exam] || EXAMS.judge;
-      const perfect = o.score === n;
+      const need = needFor(sat, n);
+      const perfect = o.score >= need;   // passed the top rung (every answer on the Judge paper)
       const already = !!o.role && holds(o.role);
       // Two different "nothing to apply for" cases. On the Judge paper, a full
       // Judge who drops a question must not be able to talk themselves down
@@ -880,11 +1079,11 @@
       const waiting = !!(myApp && myApp.status === "pending");
       const canApply = !!o.role && !already && !demotion && !noConsolation && !waiting;
       card = `<div class="judge-result ${perfect ? "is-pass" : "is-partial"}">
-          <strong>${o.score} / ${n} — ${perfect ? "a perfect paper." : `${n - o.score} wrong.`}</strong>
+          <strong>${o.score} / ${n} — ${o.score === n ? "a perfect paper." : perfect ? `${n - o.score} wrong \u2014 a pass.` : `${n - o.score} wrong.`}</strong>
           ${perfect
             ? `You qualify to apply as a ${esc(sat.earns)}.`
             : noConsolation
-              ? `A Head Judge paper has to be perfect \u2014 you stay a Judge. Read the Manual and sit it again.`
+              ? `The Head Judge paper needs ${need} of ${n} right \u2014 you stay a Judge. The answers aren't shown; read the Manual and sit it again in 24 hours.`
               : "You qualify to apply as a Guest Judge \u2014 co-hosting and Battle Royale, but not creating tournaments of your own. Sit it again and get every answer right to apply as a full Judge."}
           ${demotion ? " You already hold the full Judge tag, so there is nothing to apply for here." : ""}
           ${already && !demotion ? ` You already hold ${esc(o.role)}.` : ""}
@@ -894,10 +1093,12 @@
         </div>`;
     }
 
+    const gate = headGate(currentExam());
     return `${card}
       <ol class="judge-quiz">${renderQuestions()}</ol>
       <div class="judge-actions">
-        <button type="button" class="btn" id="judge-again">Sit the exam again</button>
+        ${gate ? `<p class="judge-note">${esc(gate)}</p>` : ""}
+        <button type="button" class="btn" id="judge-again"${gate ? " disabled" : ""}>Sit the exam again</button>
       </div>`;
   }
 
@@ -1086,7 +1287,7 @@
     } else if (which === "approve") {
       if (queue === null) loadQueue().then(render);
     } else if (!myAppRead && me()) {
-      loadMyApplication().then(() => claimApprovedTag()).then(render);
+      Promise.all([loadMyApplication(), loadMyRecord()]).then(() => claimApprovedTag()).then(render);
     }
   }
 
