@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css?v=f75f0209">
+  <link rel="stylesheet" href="style.css?v=ba83e720">
 </head>
 <body class="riseup-body">
   <script>
@@ -19,7 +19,7 @@
       try {
         var t = localStorage.getItem("theme");
         if (!t || !/^[a-z]+$/.test(t)) t = "dark"; /* default theme gets dark-mode too */
-        if (t) document.body.classList.add(t + "-mode");
+        if (t) document.body.classList.add(t + "-mode"); if (t === "valkyrie") document.body.classList.add("light-mode"); try { var ta = JSON.parse(localStorage.getItem("themeAccent") || "null"); if (ta && ta.t === t && ta.a) document.documentElement.style.setProperty("--theme-accent", ta.a); } catch (e) {} /* spinner colour before core.js runs */
       } catch (e) {}
     })();
   </script>
@@ -34,8 +34,11 @@
         <img class="riseup-tagline-logo revox-name-logo" src="assets/icons/revoxName.webp" alt="Team Revox"></p>
     </section>
 
-    <section class="riseup-entry">
+    <section class="riseup-entry is-waiting" id="riseup-entry">
       <h2 class="riseup-enter"><span>Enter as</span></h2>
+      <!-- Shown until we know who is signed in (and their name), so the
+           buttons don't flash from Login to Player. -->
+      <div class="riseup-wait" role="status" aria-label="Loading"><span class="hash-loading-spin" aria-hidden="true"></span></div>
       <!-- Two button sets; the script shows one once Firebase has restored any
            saved session. Signed out is the default, so the page still works
            if Firebase never loads. -->
@@ -74,21 +77,21 @@
       </p>
 
       <!-- Opens the What's New popup below; the href is the no-JS fallback. -->
-      <a class="riseup-news" href="#whats-new" id="riseup-news-link">What's New &middot; v2.7.6</a>
+      <a class="riseup-news" href="#whats-new" id="riseup-news-link">What's New &middot; v2.7.7</a>
     </section>
   </main>
 
   <!-- What's New popup. Bump data-version (and the version in the link
        above) whenever the list changes. -->
-  <div id="whats-new" class="popup-overlay hidden" data-version="v2.7.6"
+  <div id="whats-new" class="popup-overlay hidden" data-version="v2.7.7"
        role="dialog" aria-modal="true" aria-labelledby="whats-new-title">
     <div class="popup-card whats-new-card">
       <h2 class="popup-title" id="whats-new-title">What's New</h2>
-      <p class="whats-new-version">Version <span class="updates-version-num">v2.7.6</span></p>
+      <p class="whats-new-version">Version <span class="updates-version-num">v2.7.7</span></p>
       <ul class="popup-list">
-        <li><strong>Mark as Live.</strong> Organizers can put a match on Live before the judge opens it.</li>
-        <li><strong>Clearer Leave.</strong> Hosts can leave without resetting the tournament.</li>
-        <li><strong>Knockout fix.</strong> Quarter-finals and Semi-finals show again, also in Past.</li>
+        <li><strong>The Valkyrie.</strong> New theme: win 100 tournament matches with Glory Valkyrie.</li>
+        <li><strong>Share poster.</strong> Share now sends a tournament image with the date and time.</li>
+        <li><strong>Main page.</strong> Main Menu and Sign out moved here.</li>
       </ul>
       <div class="popup-actions">
         <button type="button" class="btn" id="whats-new-close">Close</button>
@@ -180,9 +183,9 @@
   <!-- The app's own sign-in popup and account code, so Login / Register open
        right here. -->
   <script src="js/profile-cache.js?v=f342d422"></script>
-  <script src="js/auth.js?v=f99655f7"></script>
+  <script src="js/auth.js?v=39c1fdf8"></script>
   <script src="js/design-gate.js?v=3c71281f"></script>
-  <script src="js/achievements.js?v=7687b19f"></script>
+  <script src="js/achievements.js?v=8eb23a07"></script>
   <script>
     // "Enter as" routing.
     //   Signed out: Guest    → the app on the Account tab, no account needed.
@@ -230,6 +233,12 @@
           .catch(function () { return []; });
       }
 
+      // Spinner until the first answer from Firebase (plus the account name
+      // when signed in). Never longer than 6s — then the buttons show anyway.
+      var entry = document.getElementById("riseup-entry");
+      function ready() { entry.classList.remove("is-waiting"); }
+      setTimeout(ready, 6000);
+
       function render(user) {
         currentUser = user;
         say("");
@@ -237,7 +246,7 @@
         memberRoles.classList.toggle("hidden", !user);
         who.classList.toggle("hidden", !user);
         whoName.textContent = "";
-        if (!user) { tagsPromise = Promise.resolve([]); return; }
+        if (!user) { tagsPromise = Promise.resolve([]); ready(); return; }
         // Start reading tags now so Organizer / Admin answer instantly.
         paintOrganizer(null);
         tagsPromise = loadTags(user);
@@ -246,14 +255,16 @@
           .then(function (snap) {
             var name = snap.val();
             if (name && currentUser === user) whoName.textContent = " as " + name;
+            ready();
           })
-          .catch(function () {});
+          .catch(ready);
       }
 
       // A guest who joined a tournament is signed in anonymously behind the
       // scenes — that is still a guest here, not an account.
       // Guest preview (Settings -> Guest Tester Mode): show the guest buttons.
       var preview = typeof window.isGuestPreview === "function" && window.isGuestPreview();
+      if (!auth) ready();
       if (auth) auth.onAuthStateChanged(function (u) { render(!preview && u && !u.isAnonymous ? u : null); });
 
       function hasAny(tags, names) {

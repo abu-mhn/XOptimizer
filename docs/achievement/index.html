@@ -42,7 +42,7 @@
   <meta name="theme-color" content="#0a4797">
 
   <title>Achievement — X Optimizer</title>
-  <link rel="stylesheet" href="style.css?v=4668a16b">
+  <link rel="stylesheet" href="style.css?v=6878db83">
 </head>
 
 <body>
@@ -51,7 +51,7 @@
       try {
         var t = localStorage.getItem("theme");
         if (t && /^[a-z]+$/.test(t) && t !== "dark") {
-          document.body.classList.add(t + "-mode");
+          document.body.classList.add(t + "-mode"); if (t === "valkyrie") document.body.classList.add("light-mode");
         }
       } catch (e) {}
     })();
@@ -207,13 +207,13 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
   <script src="firebase-config.js?v=c078736e"></script>
   <script src="data.js?v=e28a894e"></script>
-  <script src="js/core.js?v=2698c85d"></script>
+  <script src="js/core.js?v=443a2512"></script>
   <script src="js/profile-cache.js?v=f342d422"></script>
-  <script src="js/auth.js?v=79dc93c1"></script>
+  <script src="js/auth.js?v=8fba6293"></script>
   <script src="js/design-gate.js?v=48b34e91"></script>
-  <script src="js/achievements.js?v=7687b19f"></script>
+  <script src="js/achievements.js?v=8eb23a07"></script>
   <script src="dashboard/dashboard.js?v=490e0077"></script>
-  <script src="achievement/achievement.js?v=22c6fb4e"></script>
+  <script src="achievement/achievement.js?v=7811a2e9"></script>
   <script src="battleroyale/battleroyale.js?v=c51baa2f"></script>
   <script src="friends/friends.js?v=c7d8453e"></script>
   <script src="app.js?v=9aefb7fd"></script>

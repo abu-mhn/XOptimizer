@@ -958,6 +958,13 @@
   // Lives here rather than in settings.js because settings.js only loads on
   // the Account and Settings pages, while the profile card in the sidebar
   // renders on every page and needs the same colours.
+  // What a tag is called on screen. The stored tag keeps its original name
+  // (the database rules and everyone who already earned it depend on it);
+  // only the text people see changes.
+  window.profileTagLabel = function profileTagLabel(tag) {
+    return String(tag || "") === "Sorcerer Supreme" ? "The Sorcerer" : String(tag || "");
+  };
+
   window.profileTagBadgeClass = function profileTagBadgeClass(tag) {
     const lower = String(tag || "").toLowerCase();
     if (lower.indexOf("revox") >= 0) {
@@ -974,6 +981,7 @@
     if (lower === "bronze player") return " account-tag-bronze";
     if (lower === "sorcerer supreme") return " account-tag-sorcerersupreme";
     if (lower === "deep sea") return " account-tag-deepsea";
+    if (lower === "the valkyrie") return " account-tag-valkyrie";
     return "";
   };
 
@@ -1649,7 +1657,7 @@
       all.forEach(t => {
         const s = document.createElement("span");
         s.className = "account-tag" + (window.profileTagBadgeClass ? window.profileTagBadgeClass(t) : "");
-        s.textContent = t;
+        s.textContent = window.profileTagLabel ? window.profileTagLabel(t) : t;
         tagsEl.appendChild(s);
       });
       tagsEl.classList.toggle("hidden", !all.length);
@@ -1691,8 +1699,9 @@
   // theme-menu entry is shown only while the tag is held; if the account
   // loses the tag while the theme is active, it falls back to Dark.
   const ACHIEVEMENT_THEME_TAGS = {
-    sorcerersupreme: "Sorcerer Supreme",
-    deepsea: "Deep Sea"
+    sorcerersupreme: "Sorcerer Supreme", // the stored tag name (shown as "The Sorcerer")
+    deepsea: "Deep Sea",
+    valkyrie: "The Valkyrie"
   };
   // Becomes true after Firebase reports the first auth state — lets the
   // achievement gate tell a confirmed "signed out" from "auth not resolved
@@ -2244,7 +2253,7 @@
     // Keys are UIDs. Each cell shows the nested {count, awarded, ...} object
     // for that achievement (the generic renderer summarizes it as
     // "{4} count, awarded, awardedAt, updatedAt").
-    achievements:    ["sorcererSupreme", "sharkScale"],
+    achievements:    ["sorcererSupreme", "sharkScale", "gloryValkyrie"],
     judges:          [],  // value is a plain string
     // Keys are UIDs; the value is the member's display name. `judges` is
     // still keyed by usernameKey — see PUBLIC_INDEX_KEY_MODES.

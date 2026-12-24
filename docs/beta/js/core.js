@@ -1550,6 +1550,12 @@ function resolveSpinDirection(data) {
       "--sb-btn-border": btn.borderTopColor,
       "--sb-btn-color": btn.color,
     });
+    // Remembered per theme, so a page that paints a spinner before this file
+    // runs (the start page, the #join cover) can colour it straight away.
+    try {
+      const t = localStorage.getItem("theme") || "dark";
+      localStorage.setItem("themeAccent", JSON.stringify({ t, a: accent }));
+    } catch (e) {}
     const root = document.documentElement.style;
     Object.keys(vars).forEach(k => root.setProperty(k, vars[k]));
   }
@@ -1842,7 +1848,7 @@ function onDomReady(fn) {
       sb.type = "button";
       sb.className = "bottom-sheet-item";
       sb.dataset.mode = "scoreboard";
-      sb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M12 5v14"/><path d="M6.5 10v4M16 10h2.5v2H16v2h2.5"/></svg><span class="tab-label">Scoreboard</span>';
+      sb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M12 5v14"/><rect x="5.5" y="9" width="3.5" height="6" rx="1"/><rect x="15" y="9" width="3.5" height="6" rx="1"/></svg><span class="tab-label">Scoreboard</span>';
       sb.addEventListener("click", () => { close(); window.openScoreboardManual(); });
       grid.appendChild(sb);
     }

@@ -45,7 +45,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css?v=f75f0209">
+  <link rel="stylesheet" href="style.css?v=ba83e720">
 </head>
 
 <body>
@@ -55,7 +55,7 @@
         var t = localStorage.getItem("theme");
         if (!t || !/^[a-z]+$/.test(t)) t = "dark"; /* default theme gets dark-mode too */
         if (t) {
-          document.body.classList.add(t + "-mode");
+          document.body.classList.add(t + "-mode"); if (t === "valkyrie") document.body.classList.add("light-mode"); try { var ta = JSON.parse(localStorage.getItem("themeAccent") || "null"); if (ta && ta.t === t && ta.a) document.documentElement.style.setProperty("--theme-accent", ta.a); } catch (e) {} /* spinner colour before core.js runs */
         }
       } catch (e) {}
     })();
@@ -216,11 +216,11 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
   <script src="firebase-config.js?v=2a852635"></script>
   <script src="data.js?v=cce4939f"></script>
-  <script src="js/core.js?v=550fb5a7"></script>
+  <script src="js/core.js?v=30ae02dc"></script>
   <script src="js/profile-cache.js?v=f342d422"></script>
-  <script src="js/auth.js?v=f99655f7"></script>
+  <script src="js/auth.js?v=39c1fdf8"></script>
   <script src="js/design-gate.js?v=3c71281f"></script>
-  <script src="js/achievements.js?v=7687b19f"></script>
+  <script src="js/achievements.js?v=8eb23a07"></script>
   <script src="dashboard/dashboard.js?v=4aedd948"></script>
   <script src="judge/judge.js"></script>
   <script src="battleroyale/battleroyale.js?v=0d6a6ac1"></script>

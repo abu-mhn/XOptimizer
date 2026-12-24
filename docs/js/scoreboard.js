@@ -923,7 +923,7 @@ let scoreboardSaveCallback = null;
       // for the duel to finish. Parked in prestartTimers, so a Reset or any
       // other re-arm in the meantime cancels it instead of arming twice.
       // On Deep Sea, a shark swims in and eats the old number instead.
-      const duelMs = after > before ? (playWizardDuel(side) || playSharkBite(side, before)) : 0;
+      const duelMs = after > before ? (playWizardDuel(side) || playSharkBite(side, before) || playValkyrieClash(side)) : 0;
       if (duelMs && prestartEnabled && !prestartSkipped) {
         clearPrestartTimers();
         prestartTimers.push(setTimeout(armPrestart, duelMs));
@@ -1033,6 +1033,92 @@ let scoreboardSaveCallback = null;
       blast.classList.remove("is-flying");
     }, DUEL_CAST_MS + DUEL_FLY_MS + DUEL_FALL_MS));
     return DUEL_CAST_MS + DUEL_FLY_MS + DUEL_FALL_MS;
+  }
+
+  // ===== Valkyrie clash (The Valkyrie theme) =====
+  //
+  // One Valkyrie per side, facing each other across the divider. When a side
+  // scores, its Valkyrie winds up, lunges and thrusts her spear; the other
+  // raises her shield, blocks it in a flash of sparks, is pushed back a step
+  // and settles. Built up front and hidden by CSS on every other theme. Like
+  // the wizards, they belong to the board's LEFT and RIGHT, not to players.
+  const VALK_MS = 1250;         // whole clash
+  const VALK_IMPACT_MS = 540;   // spear meets shield
+  let valkEl = null;
+  let valkTimers = [];
+  const VALK_SVG =
+    '<svg viewBox="0 0 200 320" aria-hidden="true">' +
+      '<g class="sb-valk-wings">' +
+        '<path d="M92 128 Q44 100 14 34 Q44 62 58 66 Q34 44 30 14 Q60 54 74 58 Q64 36 68 18 Q86 62 100 116 Z"/>' +
+        '<path d="M108 128 Q156 100 186 34 Q156 62 142 66 Q166 44 170 14 Q140 54 126 58 Q136 36 132 18 Q114 62 100 116 Z"/>' +
+      '</g>' +
+      '<path class="sb-valk-robe" d="M80 130 Q66 210 48 286 Q100 300 152 286 Q134 210 120 130 Z"/>' +
+      '<path class="sb-valk-gold" d="M86 130 L100 176 L114 130 Z"/>' +
+      '<circle class="sb-valk-face" cx="100" cy="104" r="14"/>' +
+      '<path class="sb-valk-gold" d="M85 103 Q86 82 100 80 Q114 82 115 103 Z"/>' +
+      '<path class="sb-valk-plume" d="M86 94 Q70 86 64 70 Q76 80 88 86 Z M114 94 Q130 86 136 70 Q124 80 112 86 Z"/>' +
+      '<g class="sb-valk-spear">' +
+        '<path class="sb-valk-shaft" d="M156 40 L144 292"/>' +
+        '<path class="sb-valk-tip" d="M157 16 L164 42 L156 38 L148 42 Z"/>' +
+      '</g>' +
+      '<g class="sb-valk-shield">' +
+        '<circle cx="64" cy="196" r="26"/>' +
+        '<path d="M64 180 l4 12 12 4 -12 4 -4 12 -4 -12 -12 -4 12 -4 Z"/>' +
+      '</g>' +
+    '</svg>';
+
+  function ensureValk() {
+    if (valkEl) return valkEl;
+    valkEl = document.createElement("div");
+    valkEl.className = "sb-valk";
+    valkEl.setAttribute("aria-hidden", "true");
+    valkEl.innerHTML =
+      '<div class="sb-valk-fig" data-valk-side="a"><div class="sb-valk-body">' + VALK_SVG + '</div></div>' +
+      '<div class="sb-valk-fig" data-valk-side="b"><div class="sb-valk-body">' + VALK_SVG + '</div></div>' +
+      '<span class="sb-valk-spark"></span>';
+    overlay.appendChild(valkEl);
+    return valkEl;
+  }
+  ensureValk();
+
+  function playValkyrieClash(side) {
+    if (!document.body.classList.contains("valkyrie-mode")) return 0;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return 0;
+    const root = ensureValk();
+    const attacker = root.querySelector('[data-valk-side="' + side + '"]');
+    const target = root.querySelector('[data-valk-side="' + (side === "a" ? "b" : "a") + '"]');
+    const spark = root.querySelector(".sb-valk-spark");
+
+    valkTimers.forEach(t => clearTimeout(t));
+    valkTimers = [];
+    root.querySelectorAll(".sb-valk-fig").forEach(f => f.classList.remove("is-attacking", "is-guarding"));
+    spark.classList.remove("is-flashing");
+
+    // Lunge distance from layout (offset*, which ignores transforms): stop
+    // where the levelled spear tip (about 1.02 figure-widths in front of
+    // her centre) meets the raised shield (about 0.3 widths in front of the
+    // target's centre). The wrapper's translateX(-50%) puts its centre at
+    // offsetLeft. The right figure is mirrored, so a positive dash is
+    // "forward" for both.
+    const W = root.offsetWidth || 1, H = root.offsetHeight || 1;
+    const w = attacker.offsetWidth, h = attacker.offsetHeight;
+    const gap = Math.abs(target.offsetLeft - attacker.offsetLeft);
+    const dash = Math.max(0, gap - 1.32 * w);
+    attacker.style.setProperty("--valk-dash", dash + "px");
+    const dir = side === "a" ? 1 : -1;
+    const hitX = attacker.offsetLeft + dir * (dash + 1.02 * w);
+    spark.style.left = (hitX / W * 100).toFixed(2) + "%";
+    spark.style.top = ((attacker.offsetTop + h * (170 / 320)) / H * 100).toFixed(2) + "%";
+
+    restartClass(attacker, "is-attacking");
+    restartClass(target, "is-guarding");
+    valkTimers.push(setTimeout(() => restartClass(spark, "is-flashing"), VALK_IMPACT_MS));
+    valkTimers.push(setTimeout(() => {
+      attacker.classList.remove("is-attacking");
+      target.classList.remove("is-guarding");
+      spark.classList.remove("is-flashing");
+    }, VALK_MS));
+    return VALK_MS;
   }
 
   // ===== Shark bite (Deep Sea theme) =====

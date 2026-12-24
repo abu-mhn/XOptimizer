@@ -31,8 +31,8 @@
   // Theme classes the page may be wearing, so "Use theme" can swap cleanly on
   // pages that don't load the Settings dropdown (calculator.js).
   const THEME_CLASSES = ["dark", "light", "space", "tropical", "stormy", "mono", "love", "forest",
-    "revox", "gold", "silver", "bronze", "sorcerersupreme", "deepsea"].map(t => t + "-mode");
-  const THEME_META = { sorcerersupreme: "#111214", deepsea: "#0e0a28" };
+    "revox", "gold", "silver", "bronze", "sorcerersupreme", "deepsea", "valkyrie"].map(t => t + "-mode");
+  const THEME_META = { sorcerersupreme: "#111214", deepsea: "#0e0a28", valkyrie: "#eef2f7" };
   function currentTheme() {
     try { return localStorage.getItem("theme") || "dark"; } catch (e) { return "dark"; }
   }
@@ -43,6 +43,7 @@
       try { localStorage.setItem("theme", val); } catch (e) {}
       document.body.classList.remove(...THEME_CLASSES);
       document.body.classList.add(val + "-mode");
+      if (val === "valkyrie") document.body.classList.add("light-mode");
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta && THEME_META[val]) meta.content = THEME_META[val];
     }

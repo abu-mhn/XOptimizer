@@ -59,7 +59,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css?v=f75f0209">
+  <link rel="stylesheet" href="style.css?v=ba83e720">
 </head>
 
 <body>
@@ -93,7 +93,7 @@
         var t = localStorage.getItem("theme");
         if (!t || !/^[a-z]+$/.test(t)) t = "dark"; /* default theme gets dark-mode too */
         if (t) {
-          document.body.classList.add(t + "-mode");
+          document.body.classList.add(t + "-mode"); if (t === "valkyrie") document.body.classList.add("light-mode"); try { var ta = JSON.parse(localStorage.getItem("themeAccent") || "null"); if (ta && ta.t === t && ta.a) document.documentElement.style.setProperty("--theme-accent", ta.a); } catch (e) {} /* spinner colour before core.js runs */
         }
       } catch (e) {}
     })();
@@ -695,8 +695,9 @@
               <div class="setting-dropdown-option hidden" data-value="gold">Gold</div>
               <div class="setting-dropdown-option hidden" data-value="silver">Silver</div>
               <div class="setting-dropdown-option hidden" data-value="bronze">Bronze</div>
-              <div class="setting-dropdown-option hidden" data-value="sorcerersupreme">Sorcerer Supreme</div>
+              <div class="setting-dropdown-option hidden" data-value="sorcerersupreme">The Sorcerer</div>
               <div class="setting-dropdown-option hidden" data-value="deepsea">Deep Sea</div>
+              <div class="setting-dropdown-option hidden" data-value="valkyrie">The Valkyrie</div>
             </div>
           </div>
         </div>
@@ -1309,17 +1310,17 @@
   <script src="firebase-config.js?v=2a852635"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="data.js?v=cce4939f"></script>
-  <script src="js/core.js?v=550fb5a7"></script>
+  <script src="js/core.js?v=30ae02dc"></script>
   <script src="js/profile-cache.js?v=f342d422"></script>
-  <script src="js/auth.js?v=f99655f7"></script>
+  <script src="js/auth.js?v=39c1fdf8"></script>
   <script src="js/design-gate.js?v=3c71281f"></script>
-  <script src="js/achievements.js?v=7687b19f"></script>
-  <script src="js/scoreboard.js?v=f7d8e76e"></script>
-  <script src="calculator/calculator.js?v=1293d4af"></script>
+  <script src="js/achievements.js?v=8eb23a07"></script>
+  <script src="js/scoreboard.js?v=11a58b6a"></script>
+  <script src="calculator/calculator.js?v=43997cee"></script>
   <script src="deck/deck.js?v=b85ebb70"></script>
   <script src="library/library.js?v=9282f405"></script>
   <script src="js/organizer-core.js?v=1e7e05c5"></script>
-  <script src="tournament/tournament.js?v=2e0232a8"></script>
+  <script src="tournament/tournament.js?v=04dc9a52"></script>
   <script src="history/history.js?v=ab309ef3"></script>
   <script src="reel/reel.js?v=01742c97"></script>
   <script type="module" src="battlepass/battlepass-tab.js?v=2d8a341c"></script>

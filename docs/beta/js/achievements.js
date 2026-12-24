@@ -19,10 +19,10 @@
   const ACHIEVEMENTS = [
     {
       id: "sorcererSupreme",
-      title: "Sorcerer Supreme",
+      title: "The Sorcerer",
       tag: "Sorcerer Supreme",
       theme: "sorcerersupreme",
-      themeLabel: "Sorcerer Supreme",
+      themeLabel: "The Sorcerer",
       icon: "assets/blades/WizardRod.webp",
       target: 100,
       shortDescription: "Win 100 tournament matches with Wizard Rod in your deck.",
@@ -39,6 +39,17 @@
       target: 100,
       shortDescription: "Win 100 tournament matches with Shark Scale in your deck.",
       creditOnWin: (winnerDeck /*, loserDeck */) => deckHasPartNamed(winnerDeck, "Shark Scale")
+    },
+    {
+      id: "gloryValkyrie",
+      title: "The Valkyrie",
+      tag: "The Valkyrie",
+      theme: "valkyrie",
+      themeLabel: "The Valkyrie",
+      icon: "assets/blades/GloryValkyrie.webp",
+      target: 100,
+      shortDescription: "Win 100 tournament matches with Glory Valkyrie in your deck.",
+      creditOnWin: (winnerDeck /*, loserDeck */) => deckHasPartNamed(winnerDeck, "Glory Valkyrie")
     }
   ];
 

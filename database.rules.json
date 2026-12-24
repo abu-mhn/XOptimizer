@@ -330,7 +330,7 @@
         },
         "tags": {
           "$tag": {
-            ".validate": "newData.isBoolean() && ( root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer' || (auth.uid === $uid && newData.val() === true && (($tag === 'Judge' && root.child('judgeApplications').child($uid).child('status').val() === 'approved' && root.child('judgeApplications').child($uid).child('role').val() === 'Judge') || ($tag === 'Guest Judge' && root.child('judgeApplications').child($uid).child('status').val() === 'approved' && root.child('judgeApplications').child($uid).child('role').val() === 'Guest Judge') || ($tag === 'Head Judge' && root.child('judgeApplications').child($uid).child('status').val() === 'approved' && root.child('judgeApplications').child($uid).child('role').val() === 'Head Judge') || ($tag === 'Sorcerer Supreme' && root.child('achievements').child($uid).child('sorcererSupreme').child('awarded').val() === true) || ($tag === 'Deep Sea' && root.child('achievements').child($uid).child('sharkScale').child('awarded').val() === true))) )"
+            ".validate": "newData.isBoolean() && ( root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer' || (auth.uid === $uid && newData.val() === true && (($tag === 'Judge' && root.child('judgeApplications').child($uid).child('status').val() === 'approved' && root.child('judgeApplications').child($uid).child('role').val() === 'Judge') || ($tag === 'Guest Judge' && root.child('judgeApplications').child($uid).child('status').val() === 'approved' && root.child('judgeApplications').child($uid).child('role').val() === 'Guest Judge') || ($tag === 'Head Judge' && root.child('judgeApplications').child($uid).child('status').val() === 'approved' && root.child('judgeApplications').child($uid).child('role').val() === 'Head Judge') || ($tag === 'Sorcerer Supreme' && root.child('achievements').child($uid).child('sorcererSupreme').child('awarded').val() === true) || ($tag === 'Deep Sea' && root.child('achievements').child($uid).child('sharkScale').child('awarded').val() === true) || ($tag === 'The Valkyrie' && root.child('achievements').child($uid).child('gloryValkyrie').child('awarded').val() === true))) )"
           }
         },
         "$other": { ".validate": false }
@@ -437,7 +437,7 @@
         ".read": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer')",
         ".write": "auth != null",
         "$achievementId": {
-          ".validate": "$achievementId === 'sorcererSupreme' || $achievementId === 'sharkScale'",
+          ".validate": "$achievementId === 'sorcererSupreme' || $achievementId === 'sharkScale' || $achievementId === 'gloryValkyrie'",
           "count":     { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000" },
           "awarded":   { ".validate": "newData.isBoolean()" },
           "awardedAt": { ".validate": "newData.isString() && newData.val().length <= 32" },

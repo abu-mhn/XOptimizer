@@ -1461,3 +1461,18 @@ function resolveSpinDirection(data) {
     findIn(DATA.metalBlades, parts.metalBlade);
   return src?.spindirection || "R";
 }
+
+// ===== Spinner colour follows the theme =====
+// The loading spinner reads --theme-accent. Take it from the selected tab,
+// which every theme colours, and redo it when the theme changes.
+(function themeAccentForSpinner() {
+  function apply() {
+    const tab = document.querySelector(".mode-tabs .tab.active:not(.tab-more-btn)") || document.querySelector(".tab.active");
+    if (!tab) return;
+    const cs = getComputedStyle(tab);
+    const pick = [cs.backgroundColor, cs.borderTopColor].find(c => c && !/rgba\(\s*0,\s*0,\s*0,\s*0\s*\)|transparent/.test(c));
+    if (pick) document.documentElement.style.setProperty("--theme-accent", pick);
+  }
+  apply();
+  new MutationObserver(apply).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+})();

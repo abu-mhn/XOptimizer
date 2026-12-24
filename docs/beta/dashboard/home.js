@@ -167,8 +167,27 @@
           ${canHost() ? action("tournament/#host", "host", "Host a tournament") : action("tournament/#hosts", "hosts", "Hosts")}
         </div>
       </div>
-      ${openSection()}`;
+      ${openSection()}
+      <div class="home-signout-row">
+        <a href="./" class="btn btn-sm btn-reset home-signout" aria-label="Back to Main Menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+          <span class="btn-label">Main Menu</span>
+        </a>
+        <button type="button" id="home-signout-btn" class="btn btn-sm btn-reset home-signout">
+          <img src="assets/icons/logout.png" alt="" onerror="this.style.display='none'">
+          <span class="btn-label">Sign out</span>
+        </button>
+      </div>`;
   }
+
+  // Sign out lives on the main page (moved from the profile page). The card
+  // is re-rendered often, so the click is caught on the document.
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest || !e.target.closest("#home-signout-btn")) return;
+    if (typeof window.signOutCurrentUser !== "function") return;
+    if (!confirm("Sign out of this account?")) return;
+    window.signOutCurrentUser().catch(err => alert("Sign out failed: " + (err && err.message || err)));
+  });
 
   function loadStats() {
     const u = user();

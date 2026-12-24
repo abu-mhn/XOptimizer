@@ -1868,7 +1868,7 @@ function initSettingDropdown(id, storageKey, defaultVal, onChange) {
 
 // Theme setting — exposed so auth.js can apply the Revox-Admin default.
 window.themeSetting = initSettingDropdown("setting-theme", "theme", "dark", (val) => {
-  document.body.classList.remove("dark-mode", "light-mode", "space-mode", "tropical-mode", "stormy-mode", "mono-mode", "love-mode", "forest-mode", "revox-mode", "gold-mode", "silver-mode", "bronze-mode", "sorcerersupreme-mode", "deepsea-mode");
+  document.body.classList.remove("dark-mode", "light-mode", "space-mode", "tropical-mode", "stormy-mode", "mono-mode", "love-mode", "forest-mode", "revox-mode", "gold-mode", "silver-mode", "bronze-mode", "sorcerersupreme-mode", "deepsea-mode", "valkyrie-mode");
   // The default theme has its own class too, so its black-and-green look
   // can be styled without leaking into the other themes.
   if (val === "dark") document.body.classList.add("dark-mode");
@@ -1889,6 +1889,8 @@ window.themeSetting = initSettingDropdown("setting-theme", "theme", "dark", (val
   if (val === "sorcerersupreme") document.body.classList.add("sorcerersupreme-mode");
   // Deep Sea — unlocked by the Deep Sea title (100 wins with Shark Scale).
   if (val === "deepsea") document.body.classList.add("deepsea-mode");
+  // The Valkyrie — unlocked by The Valkyrie title (100 wins with Glory Valkyrie).
+  if (val === "valkyrie") document.body.classList.add("valkyrie-mode", "light-mode"); // a light theme: Light's base + Valkyrie colours
   // #app-title-logo (the Rise Up wordmark) needs nothing here: style.css
   // picks the white or black artwork from the body theme class.
   const meta = document.querySelector('meta[name="theme-color"]');
@@ -1905,9 +1907,10 @@ window.themeSetting = initSettingDropdown("setting-theme", "theme", "dark", (val
     : val === "bronze" ? "#1a1109"
     : val === "sorcerersupreme" ? "#111214"
     : val === "deepsea" ? "#0e0a28"
+    : val === "valkyrie" ? "#eef2f7"
     : "#0a4797";
   document.querySelectorAll('img.footer-logo').forEach(img => {
-    img.src = (val === "light" || val === "tropical" || val === "love" || val === "forest") ? "assets/icons/revoxNameLight.webp" : "assets/icons/revoxName.webp";
+    img.src = (val === "light" || val === "tropical" || val === "love" || val === "forest" || val === "valkyrie") ? "assets/icons/revoxNameLight.webp" : "assets/icons/revoxName.webp";
   });
 });
 
