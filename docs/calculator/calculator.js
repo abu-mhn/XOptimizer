@@ -76,7 +76,8 @@ function renderRadarChart(grandTotal) {
   const cx = 160, cy = 150, r = 90;
   const maxVal = 150;
   const cls = document.body.classList;
-  const isLight = cls.contains("light-mode");
+  // Love and Forest have pale backgrounds too, without .light-mode.
+  const isLight = cls.contains("light-mode") || cls.contains("love-mode") || cls.contains("forest-mode");
   const isTropical = cls.contains("tropical-mode");
   const gridColor = isTropical ? "#ffd8a8" : isLight ? "#c0c5cc" : "#30363d";
   const textColor = isTropical ? "#8a6d3b" : isLight ? "#1f2328" : "#e6edf3";

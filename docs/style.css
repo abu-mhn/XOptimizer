@@ -23617,3 +23617,64 @@ body.light-mode .swiss-unpaid-count:not(.is-clear) { color: #9a6700; }
 body.light-mode .swiss-unpaid-count.is-clear { color: #1a7f37; }
 body.valkyrie-mode .swiss-unpaid-summary,
 body.valkyrie-mode .swiss-unpaid-name { color: #1b2a52; }
+
+/* Result popup part tiles: bigger, evenly spread across the row, and the
+   pictures fill their boxes (they were small and bunched in the middle). */
+#result-popup .result .result-parts { justify-content: space-evenly; gap: 8px; }
+#result-popup .result-part { flex: 1 1 0; min-width: 0; gap: 6px; }
+#result-popup .result-part-img-box { width: 84px; height: 84px; border-radius: 12px; }
+#result-popup .result-part-img:not(.result-part-layer) { max-width: 76px; max-height: 76px; width: 76px; height: 76px; object-fit: contain; }
+#result-popup .result-part-img-box-combined { --cx-k: 1.4; border-radius: 12px; }
+#result-popup .result-part-combined { flex: 1.4 1 0; }
+#result-popup .result-part-name { font-size: 0.78rem; max-width: 110px; font-weight: 600; }
+@media (max-width: 600px) {
+  #result-popup .result-part-img-box { width: 74px; height: 74px; }
+  #result-popup .result-part-img:not(.result-part-layer) { max-width: 66px; max-height: 66px; width: 66px; height: 66px; }
+  #result-popup .result-part-img-box-combined { --cx-k: 1.233; }
+  #result-popup .result-part-img-box-x4 { --cx-k: 1; }
+  #result-popup .result-part-name { font-size: 0.74rem; }
+}
+
+/* Combined CX tiles keep their own wider shape at the popup's scale. */
+#result-popup .result-part-img-box.result-part-img-box-combined {
+  width: calc(79px * var(--cx-k)); height: calc(60px * var(--cx-k));
+  min-height: calc(60px * var(--cx-k)); max-height: calc(60px * var(--cx-k));
+}
+#result-popup .result-part-img-box.result-part-img-box-combined.result-part-img-box-x4 { width: calc(115px * var(--cx-k)); }
+
+/* Result popup part tiles, toned down: a little smaller with breathing
+   room inside each box, sized to their content instead of stretching, so a
+   wide CX tile no longer runs into the panel edge. */
+#result-popup .result .result-parts { justify-content: space-evenly; padding-left: 10px; padding-right: 10px; }
+#result-popup .result-part { flex: 0 1 auto; }
+#result-popup .result-part-combined { flex: 0 1 auto; }
+#result-popup .result-part-img-box { width: 76px; height: 76px; }
+#result-popup .result-part-img:not(.result-part-layer) { width: 62px; height: 62px; max-width: 62px; max-height: 62px; }
+#result-popup .result-part-img-box-combined { --cx-k: 1.267; }
+#result-popup .result-part-name { max-width: 96px; }
+@media (max-width: 600px) {
+  #result-popup .result-part-img-box { width: 66px; height: 66px; }
+  #result-popup .result-part-img:not(.result-part-layer) { width: 54px; height: 54px; max-width: 54px; max-height: 54px; }
+  #result-popup .result-part-img-box-combined { --cx-k: 1.1; }
+  #result-popup .result-part-img-box-x4 { --cx-k: 0.9; }
+  #result-popup .result-part-name { max-width: 88px; font-size: 0.72rem; }
+}
+/* Love / Forest: the result's inset panels get the same faint grey as the
+   Light theme instead of a dark wash meant for dark backgrounds. */
+body.love-mode .result .stat-bars,
+body.love-mode .result .stat-radar,
+body.love-mode .result .result-parts,
+body.love-mode .result table,
+body.forest-mode .result .stat-bars,
+body.forest-mode .result .stat-radar,
+body.forest-mode .result .result-parts,
+body.forest-mode .result table {
+    background: rgba(255, 255, 255, 0.6);
+    border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+/* The four-part CX tile matches its neighbours' height too. */
+#result-popup .result-part-img-box-combined.result-part-img-box-x4 { --cx-k: 1.267; }
+@media (max-width: 600px) {
+  #result-popup .result-part-img-box-combined.result-part-img-box-x4 { --cx-k: 1.1; }
+}
