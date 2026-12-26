@@ -24483,3 +24483,47 @@ body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-cmp-no { b
 :is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-assign-clear:hover,
 :is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-assign-clear:focus-visible { border-color: #cf222e; color: #cf222e; }
 body.valkyrie-mode .swiss-assign-chip.is-set { color: #1b2a52; }
+
+/* ===== Switch positions chooser: icon rows ===== */
+/* Colours lean on currentColor so every theme's own button colours carry
+   through without a per-theme override. */
+.sb-swapmode-card { padding: 20px 18px 16px; border-radius: 16px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35); }
+.sb-swapmode-sub { margin: -8px 0 16px; font-size: 0.82rem; opacity: 0.7; }
+.sb-swapmode-btn.sb-swapmode-opt {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding: 14px;
+    border-radius: 12px;
+    transition: border-color 0.15s, transform 0.1s;
+}
+.sb-swapmode-btn.sb-swapmode-opt:active { transform: scale(0.98); }
+.sb-swapmode-opt .sb-swapmode-badge {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    font-size: 1.4rem;
+    line-height: 1;
+    color: inherit;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.sb-swapmode-opt .sb-swapmode-badge .sb-rps-ico { width: 24px; height: 24px; }
+.sb-swapmode-opt .sb-swapmode-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: inherit;
+    color: inherit;
+}
+.sb-swapmode-opt .sb-swapmode-text strong { font-size: 0.95rem; }
+.sb-swapmode-opt .sb-swapmode-text span { font-size: 0.78rem; line-height: 1.35; color: inherit; opacity: 0.68; }
+.sb-swapmode-opt .sb-swapmode-go { flex: 0 0 auto; font-size: 1.5rem; line-height: 1; color: inherit; opacity: 0.4; }
+.sb-swapmode-btn.sb-swapmode-opt:not(.no-hover):hover .sb-swapmode-go { opacity: 0.8; }
+.sb-swapmode-cancel { width: 100%; padding: 10px 18px; border-radius: 10px; }
+.sb-swapmode-sub { color: #8b949e; opacity: 1; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .sb-swapmode-sub { color: #57606a; }

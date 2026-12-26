@@ -1396,6 +1396,19 @@ let scoreboardSaveCallback = null;
   const RPS_THROWS = ["rock", "paper", "scissors"];
   const RPS_BEATS = { rock: "scissors", paper: "rock", scissors: "paper" };
 
+  // Two different throws, so the roulette after a draw always ends it.
+  function rpsRand(n) {
+    try {
+      const a = new Uint32Array(1);
+      crypto.getRandomValues(a);
+      return a[0] % n;
+    } catch (e) { return Math.floor(Math.random() * n); }
+  }
+  function rpsRandomPair() {
+    const i = rpsRand(3);
+    return [RPS_THROWS[i], RPS_THROWS[(i + 1 + rpsRand(2)) % 3]];
+  }
+
   function rpsOutcome(mine, theirs) {
     if (mine === theirs) return "draw";
     return RPS_BEATS[mine] === theirs ? "win" : "lose";
@@ -1473,13 +1486,23 @@ let scoreboardSaveCallback = null;
     const step1 = () => {
       card.innerHTML =
         '<h3 class="sb-swapmode-title">Switch positions</h3>' +
+        '<p class="sb-swapmode-sub">How do the players change sides?</p>' +
         '<div class="sb-swapmode-opts">' +
-          '<button type="button" class="sb-swapmode-btn" data-mode="normal">' +
-            '<strong>Normal switch</strong><span>Just swap the two sides.</span></button>' +
-          '<button type="button" class="sb-swapmode-btn" data-mode="player">' +
-            '<strong>Player switch</strong><span>One player asks to move. Rock-paper-scissors decides.</span></button>' +
+          '<button type="button" class="sb-swapmode-btn sb-swapmode-opt" data-mode="normal">' +
+            '<span class="sb-swapmode-badge" aria-hidden="true">\u21C4</span>' +
+            '<span class="sb-swapmode-text"><strong>Normal switch</strong>' +
+              '<span>Swap the two sides now.</span></span>' +
+            '<span class="sb-swapmode-go" aria-hidden="true">\u203A</span></button>' +
+          '<button type="button" class="sb-swapmode-btn sb-swapmode-opt" data-mode="player">' +
+            '<span class="sb-swapmode-badge is-rps" aria-hidden="true"><span class="sb-rps-ico"></span></span>' +
+            '<span class="sb-swapmode-text"><strong>Player switch</strong>' +
+              '<span>Rock-paper-scissors decides. A draw spins automatically.</span></span>' +
+            '<span class="sb-swapmode-go" aria-hidden="true">\u203A</span></button>' +
         '</div>' +
         '<button type="button" class="sb-swapmode-cancel">Cancel</button>';
+      const badgeIco = card.querySelector(".sb-swapmode-badge.is-rps .sb-rps-ico");
+      setRpsThrow(badgeIco, "scissors");
+      preloadRpsIcons().then(ok => { if (ok) badgeIco.classList.add("is-ready"); });
       card.querySelector('[data-mode="normal"]').onclick = () => { close(); swapSides(); };
       card.querySelector('[data-mode="player"]').onclick = step2;
       card.querySelector(".sb-swapmode-cancel").onclick = close;
@@ -1552,7 +1575,11 @@ let scoreboardSaveCallback = null;
     // The slot machine. Both reels cycle, then land on the two throws the
     // players picked. The outcome is already settled by their picks — the
     // spin is only the reveal.
-    const reveal = (challenger, mineThrow, theirsThrow, draws) => {
+    //
+    // `auto` is the roulette after a draw: the board throws for both
+    // players instead of making them pick again, so one draw costs a
+    // second or two rather than another round of passing the phone.
+    const reveal = (challenger, mineThrow, theirsThrow, draws, auto) => {
       const other = challenger === "a" ? "b" : "a";
       const result = rpsOutcome(mineThrow, theirsThrow);
       const final = { mine: mineThrow, theirs: theirsThrow };
@@ -1565,14 +1592,14 @@ let scoreboardSaveCallback = null;
       const mineSide = reelSide("mine", challenger);
       const theirsSide = reelSide("theirs", other);
       card.innerHTML =
-        '<h3 class="sb-swapmode-title">' + escapeSb(sbSideName(challenger)) +
-          ' wants to switch</h3>' +
+        '<h3 class="sb-swapmode-title">' + (auto ? "Draw \u2014 roulette decides" :
+          escapeSb(sbSideName(challenger)) + ' wants to switch') + '</h3>' +
         '<div class="sb-rps">' +
           (challenger === "a" ? mineSide : theirsSide) +
           '<span class="sb-rps-vs">VS</span>' +
           (challenger === "a" ? theirsSide : mineSide) +
         '</div>' +
-        '<p class="sb-rps-result" aria-live="polite">Rock, paper, scissors…</p>' +
+        '<p class="sb-rps-result" aria-live="polite">' + (auto ? "Spinning for a winner\u2026" : "Rock, paper, scissors\u2026") + '</p>' +
         '<button type="button" class="sb-swapmode-cancel hidden">Close</button>';
       const mineImg = card.querySelector('[data-reel="mine"] .sb-rps-ico');
       const theirsImg = card.querySelector('[data-reel="theirs"] .sb-rps-ico');
@@ -1625,18 +1652,21 @@ let scoreboardSaveCallback = null;
           // Named for a screen reader, which cannot see a masked background.
           mineImg.setAttribute("aria-label", final.mine);
           theirsImg.setAttribute("aria-label", final.theirs);
-          doneBtn.classList.remove("hidden");
-          // A draw is re-thrown, because that is what rock-paper-scissors
-          // is. Counting it as "stay" would quietly favour the player who
-          // did not ask to move.
+          // A draw is not counted as "stay" — that would quietly favour the
+          // player who did not ask to move. The board spins a roulette for
+          // both instead, which can never draw.
           if (result === "draw") {
-            resultEl.textContent = "Draw — throw again.";
-            doneBtn.textContent = "Throw again";
-            doneBtn.onclick = () => pickStep(challenger, null, draws + 1);
+            resultEl.textContent = "Draw \u2014 spinning for a winner\u2026";
+            const next = setTimeout(() => {
+              const pair = rpsRandomPair();
+              reveal(challenger, pair[0], pair[1], draws + 1, true);
+            }, 1100);
+            sbSwapTimers.push(next);
             return;
           }
+          doneBtn.classList.remove("hidden");
           const won = result === "win";
-          resultEl.textContent = (draws ? draws + (draws === 1 ? " draw, then " : " draws, then ") : "")
+          resultEl.textContent = (auto ? "Roulette: " : "")
             + (won
               ? sbSideName(challenger) + " wins — switching."
               : sbSideName(challenger) + " loses — positions stay.");
