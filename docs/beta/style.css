@@ -27666,3 +27666,472 @@ body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .jm-steps li::bef
 
 .jm-tabs .tutorial-tab { flex: 1 1 0; text-align: center; }
 body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .jm-card .popup-title { color: #1f2328; }
+
+/* Score from the camera view: a panel down each edge of the full-screen
+   live video, the top bar and Save sitting between them. */
+.sb-livefull { --lf-w: 116px; }
+.sb-livefull .sb-livefull-top {
+    left: calc(var(--lf-w) + 20px + env(safe-area-inset-left, 0px));
+    right: calc(var(--lf-w) + 20px + env(safe-area-inset-right, 0px));
+}
+.sb-lf-side {
+    position: absolute;
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    width: var(--lf-w);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 14px;
+    background: rgba(0, 0, 0, 0.55);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+    z-index: 2;
+}
+.sb-lf-a { left: calc(8px + env(safe-area-inset-left, 0px)); }
+.sb-lf-b { right: calc(8px + env(safe-area-inset-right, 0px)); }
+.sb-lf-head { display: flex; flex-direction: column; align-items: center; margin-bottom: 2px; }
+.sb-lf-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+.sb-lf-score { color: #fff; font-size: 2rem; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.sb-lf-btn,
+.sb-lf-undo {
+    flex: 0 1 44px;
+    min-height: 34px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    background: rgba(255, 255, 255, 0.92);
+    color: #0d1117;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+.sb-lf-btn small { font-size: 0.7rem; opacity: 0.6; }
+.sb-lf-btn:active { transform: scale(0.96); background: #fff; }
+.sb-lf-undo { flex-basis: 32px; min-height: 28px; background: transparent; color: #fff; font-size: 0.78rem; }
+.sb-lf-save {
+    position: absolute;
+    left: 50%;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    z-index: 2;
+    padding: 10px 22px;
+    border: 0;
+    border-radius: 999px;
+    background: #2ea043;
+    color: #fff;
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 800;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+    cursor: pointer;
+}
+.sb-lf-save.hidden { display: none; }
+@media (max-height: 340px) {
+    .sb-livefull { --lf-w: 100px; }
+    .sb-lf-score { font-size: 1.5rem; }
+    .sb-lf-btn { min-height: 30px; font-size: 0.78rem; }
+}
+
+/* Round / bey on the camera view, same as the board's divider. */
+.sb-lf-round {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 4px 3px 10px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+.sb-lf-round-b {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #fff;
+    color: #0d1117;
+    font-size: 0.7rem;
+}
+
+/* Camera-view top bar: one tidy line between the side panels. */
+.sb-livefull .sb-livefull-top { gap: 8px; flex-wrap: nowrap; }
+.sb-livefull-tag, .sb-lf-round, .sb-livefull-replay, .sb-livefull-close { white-space: nowrap; flex: 0 0 auto; }
+.sb-livefull .sb-livefull-replay { padding: 6px 12px; font-size: 0.8rem; }
+.sb-livefull .sb-livefull-close {
+    width: 34px; height: 34px; padding: 0;
+    display: inline-grid; place-items: center;
+    font-size: 1.3rem; line-height: 1;
+}
+.sb-lf-round { min-width: 0; flex: 0 1 auto; overflow: hidden; }
+@media (max-width: 720px) {
+    .sb-livefull .sb-livefull-tag { padding: 4px 7px; letter-spacing: 1px; }
+    .sb-lf-round { font-size: 0.7rem; padding-left: 8px; }
+}
+
+/* Apply tab: Judge by certificate photo, Guest Judge by request. */
+.judge-apply-card {
+    margin: 12px 0;
+    padding: 14px;
+    border-radius: 12px;
+    border: 1px solid #30363d;
+    background: rgba(255, 255, 255, 0.03);
+}
+.judge-apply-card .judge-h { margin-top: 0; }
+.judge-apply-card p { margin: 0 0 12px; font-size: 0.92rem; line-height: 1.5; color: #c9d1d9; }
+.judge-apply-card .btn { width: 100%; justify-content: center; }
+.judge-apply-card .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.judge-cert-pick { display: block; margin-bottom: 10px; cursor: pointer; }
+.judge-cert-pick .btn { pointer-events: none; }
+.judge-cert-pick.is-disabled { opacity: 0.5; cursor: not-allowed; }
+.judge-cert-preview,
+.judge-cert-view img {
+    display: block;
+    width: 100%;
+    max-height: 360px;
+    object-fit: contain;
+    margin: 0 0 10px;
+    border-radius: 10px;
+    border: 1px solid #30363d;
+    background: #0d1117;
+}
+.judge-cert-view { padding: 0 14px 12px; }
+.judge-app-btn.is-cert { border-color: #58a6ff; color: #58a6ff; background: transparent; margin-right: 6px; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-apply-card { background: #fff; border-color: #d0d7de; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-apply-card p { color: #424a53; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-cert-preview,
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-cert-view img { background: #f6f8fa; border-color: #d0d7de; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-app-btn.is-cert { color: #0969da; border-color: #0969da; }
+
+/* Register on phones: fit the screen like Bey Check. Compact slots (label
+   beside the parts, smaller tiles) and Register / Cancel pinned to the
+   bottom of the popup. */
+@media (max-width: 600px) {
+  #register-popup .bey-check-card { padding-top: 14px; padding-bottom: 0; }
+  #register-popup .popup-title { margin-bottom: 2px; font-size: 1.05rem; }
+  #register-popup .bey-check-subtitle { margin-bottom: 6px; font-size: .85rem; }
+  #register-popup .tournament-name-label { margin-top: 4px; margin-bottom: 4px; }
+  #register-popup input.tournament-name-input { padding-top: 8px; padding-bottom: 8px; }
+  #register-popup .register-deck-hint { margin: 8px 0; padding: 7px 10px; font-size: .76rem; line-height: 1.4; }
+  #register-popup .bey-check-slots { gap: 6px; margin-bottom: 6px; }
+  #register-popup .bey-check-slot {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 28px 6px 10px;
+  }
+  #register-popup .bey-check-slot-label {
+    flex: 0 0 34px;
+    padding-right: 0;
+    font-size: .62rem;
+    line-height: 1.15;
+    text-align: center;
+  }
+  #register-popup .bey-check-slot-parts { flex: 1 1 auto; min-width: 0; margin-top: 0; gap: 6px; justify-content: safe center; }
+  #register-popup .bey-check-part { width: 52px; }
+  #register-popup .bey-check-part-img-box { width: 44px; height: 44px; }
+  #register-popup .bey-check-slot-parts .result-part-img-box-combined { --cx-k: 0.733; }
+  #register-popup .bey-check-slot .bey-check-part-name,
+  #register-popup .bey-check-slot .result-part-name {
+    min-height: 0;
+    max-width: 100%;
+    font-size: .62rem;
+    line-height: 1.15;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  #register-popup .bey-check-slot-summary { font-size: .8rem; }
+  #register-popup .bey-check-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin: 8px -2px 0;
+    padding: 10px 2px 14px;
+    background: inherit;
+    gap: 6px;
+  }
+  #register-popup .bey-check-actions .btn { padding: 10px 8px; font-size: .9rem; }
+  #register-popup .bey-check-actions .popup-cancel { padding: 8px; }
+}
+
+/* "Is this your deck?" card on pale themes (The Valkyrie, Light, Love,
+   Forest, Tropical): the explanation and the amber "Change it" label were
+   dark-theme colours and vanished on the cream card. */
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-deckcheck-why { color: #424a53; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-deckcheck-none { color: #424a53; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-deckcheck-btn.is-change {
+    color: #7a4b00;
+    background: #fff1c7;
+    border-color: #d29922;
+}
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-deckcheck-btn.is-change:hover { color: #5c3800; background: #ffe7a3; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-deckcheck .bey-check-part-name,
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .swiss-deckcheck .result-part-name { color: #1f2328; }
+body.valkyrie-mode .swiss-deckcheck-why { color: #34466f; }
+/* Part names break between words, never inside one ("Sieg Superio-n"). */
+.swiss-deckcheck .bey-check-part { width: auto; min-width: 40px; max-width: 72px; }
+.swiss-deckcheck .bey-check-part-name,
+.swiss-deckcheck .result-part-name { word-break: normal; overflow-wrap: normal; hyphens: none; text-align: center; }
+
+/* Arrange Groups on pale themes (The Valkyrie, Light, Love, Forest,
+   Tropical): the empty state, buttons and group lists used dark-theme
+   near-white text. */
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .ag-empty-ico svg { color: #8c959f; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .ag-empty-title,
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .ag-group-head,
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .ag-name { color: #1f2328; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .ag-empty-text,
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .ag-hint,
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .ag-group-sub,
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .ag-num,
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .ag-pick-label,
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .ag-empty { color: #57606a; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .ag-btn:not(.ag-btn-primary) { color: #1f2328; background: #ffffff; border-color: rgba(31, 35, 40, 0.25); }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .ag-btn:not(.ag-btn-primary):hover { background: #f3f4f6; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .ag-count { color: #424a53; background: rgba(31, 35, 40, 0.08); }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .ag-count.is-short { color: #cf222e; background: rgba(207, 34, 46, 0.1); }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .ag-move { color: #424a53; border-color: rgba(31, 35, 40, 0.25); }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .ag-handle { color: #8c959f; }
+body.valkyrie-mode .ag-empty-title,
+body.valkyrie-mode .ag-group-head,
+body.valkyrie-mode .ag-name { color: #1b2a52; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .ag-group { border-color: rgba(31, 35, 40, 0.18); background: rgba(255, 255, 255, 0.6); }
+
+/* Judge tab: role card + exam intro as quick facts and short rule rows. */
+.judge-rolecard {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    margin-bottom: 14px;
+    padding: 14px;
+    border-radius: 14px;
+    border: 1px solid rgba(63, 185, 80, 0.4);
+    background: linear-gradient(135deg, rgba(63, 185, 80, 0.16), rgba(63, 185, 80, 0.04));
+}
+.judge-rolecard.is-head { border-color: rgba(210, 153, 34, 0.55); background: linear-gradient(135deg, rgba(210, 153, 34, 0.2), rgba(210, 153, 34, 0.04)); }
+.judge-rolecard.is-guest { border-color: rgba(88, 166, 255, 0.45); background: linear-gradient(135deg, rgba(88, 166, 255, 0.16), rgba(88, 166, 255, 0.04)); }
+.judge-rolecard-ico {
+    flex: 0 0 42px; height: 42px; border-radius: 50%;
+    display: grid; place-items: center;
+    font-size: 1.35rem;
+    background: #3fb950; color: #fff;
+}
+.judge-rolecard.is-head .judge-rolecard-ico { background: #d29922; }
+.judge-rolecard.is-guest .judge-rolecard-ico { background: #388bfd; }
+.judge-rolecard-kicker { display: block; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #8b949e; }
+.judge-rolecard-role { display: block; font-size: 1.15rem; font-weight: 800; color: #e6edf3; line-height: 1.2; }
+.judge-rolecard p { margin: 4px 0 0; font-size: 0.86rem; line-height: 1.45; color: #c9d1d9; }
+
+.judge-tagchip { margin-left: 6px; padding: 2px 8px; border-radius: 999px; font-size: 0.65rem; letter-spacing: 0.06em; background: rgba(88, 166, 255, 0.18); color: #58a6ff; vertical-align: middle; }
+.judge-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 12px; }
+.judge-stat {
+    display: flex; flex-direction: column; align-items: center;
+    padding: 10px 4px;
+    border-radius: 12px;
+    border: 1px solid #30363d;
+    background: rgba(255, 255, 255, 0.03);
+}
+.judge-stat b { font-size: 1.35rem; font-weight: 800; color: #e6edf3; line-height: 1.1; }
+.judge-stat span { font-size: 0.72rem; color: #8b949e; }
+.judge-intro-lead { margin: 0 0 12px; font-size: 0.88rem; line-height: 1.5; color: #c9d1d9; }
+.judge-rules { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.judge-rule {
+    display: flex; gap: 10px; align-items: flex-start;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid #30363d;
+    font-size: 0.86rem; line-height: 1.4;
+}
+.judge-rule strong { display: block; color: #e6edf3; }
+.judge-rule-text { display: block; color: #8b949e; }
+.judge-rule-ico {
+    flex: 0 0 26px; height: 26px; border-radius: 50%;
+    display: grid; place-items: center;
+    font-size: 0.8rem;
+    background: rgba(139, 148, 158, 0.18); color: #c9d1d9;
+}
+.judge-rule.is-ok .judge-rule-ico { background: rgba(63, 185, 80, 0.2); color: #3fb950; }
+.judge-rule.is-bad .judge-rule-ico { background: rgba(248, 81, 73, 0.18); color: #f85149; }
+.judge-start-btn { width: 100%; justify-content: center; font-size: 1rem; padding: 12px; }
+
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-rolecard-role,
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-stat b,
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-rule strong { color: #1f2328; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-rolecard p,
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-intro-lead { color: #424a53; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-rolecard-kicker,
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-stat span,
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-rule-text { color: #57606a; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-stat,
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-rule { background: #ffffff; border-color: rgba(31, 35, 40, 0.14); }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-rule-ico { background: #eef1f4; color: #424a53; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-rule.is-ok .judge-rule-ico { background: #dafbe1; color: #1a7f37; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-rule.is-bad .judge-rule-ico { background: #ffebe9; color: #cf222e; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-tagchip { background: #ddf4ff; color: #0969da; }
+body.valkyrie-mode .judge-rolecard-role,
+body.valkyrie-mode .judge-stat b { color: #1b2a52; }
+
+/* Approvals: counts at a glance, a one-line legend, a friendly empty state,
+   Decided folded away, and verdicts as coloured pills. */
+.judge-appr-stats .judge-stat.is-wait b { color: #d29922; }
+.judge-appr-stats .judge-stat.is-ok b { color: #3fb950; }
+.judge-appr-stats .judge-stat.is-bad b { color: #f85149; }
+.judge-appr-lead { margin: 0 0 8px; font-size: 0.86rem; color: #c9d1d9; }
+.judge-appr-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 14px; font-size: 0.75rem; color: #8b949e; }
+.judge-appr-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.judge-appr-empty {
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    padding: 18px 12px;
+    border-radius: 12px;
+    border: 1px dashed rgba(63, 185, 80, 0.45);
+    background: rgba(63, 185, 80, 0.06);
+    text-align: center;
+}
+.judge-appr-empty > span {
+    width: 34px; height: 34px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: #3fb950; color: #fff; font-size: 1rem; margin-bottom: 4px;
+}
+.judge-appr-empty strong { color: #e6edf3; font-size: 0.95rem; }
+.judge-appr-empty small { color: #8b949e; font-size: 0.78rem; }
+.judge-appr-decided { margin-top: 16px; }
+.judge-appr-decided > summary {
+    display: flex; align-items: center; gap: 8px;
+    cursor: pointer; list-style: none;
+    padding: 6px 0;
+}
+.judge-appr-decided > summary::-webkit-details-marker { display: none; }
+.judge-appr-decided > summary::after { content: "\25BE"; margin-left: auto; color: #8b949e; transition: transform .15s ease; }
+.judge-appr-decided:not([open]) > summary::after { transform: rotate(-90deg); }
+.judge-appr-decided > summary .judge-h { margin: 0; }
+.judge-appr-count { padding: 1px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; background: rgba(139, 148, 158, 0.2); color: #c9d1d9; }
+.judge-app-verdict {
+    display: inline-flex; flex-direction: column; align-items: flex-end;
+    padding: 4px 10px; border-radius: 10px;
+    font-size: 0.75rem; font-weight: 700; line-height: 1.25;
+}
+.judge-app-verdict small { font-weight: 500; font-size: 0.68rem; opacity: 0.85; }
+.judge-app-verdict.is-ok { background: rgba(63, 185, 80, 0.16); color: #3fb950; }
+.judge-app-verdict.is-bad { background: rgba(248, 81, 73, 0.14); color: #f85149; }
+.judge-app.is-rejected { opacity: 0.85; }
+/* Banner photos: a stronger wash so names stay readable on busy images. */
+.judge-app.has-banner .judge-app-banner { opacity: 0.3; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-app.has-banner::after {
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.97) 0%, rgba(255, 255, 255, 0.88) 60%, rgba(255, 255, 255, 0.72) 100%);
+}
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-appr-lead { color: #424a53; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-appr-legend,
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-appr-empty small { color: #57606a; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-appr-empty strong { color: #1f2328; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-appr-empty { background: #f0fbf3; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-appr-count { background: rgba(31, 35, 40, 0.08); color: #424a53; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-app-verdict.is-ok { background: #dafbe1; color: #1a7f37; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-app-verdict.is-bad { background: #ffebe9; color: #cf222e; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-appr-stats .judge-stat.is-wait b { color: #9a6700; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-appr-stats .judge-stat.is-ok b { color: #1a7f37; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-appr-stats .judge-stat.is-bad b { color: #cf222e; }
+body:is(.light-mode, .tropical-mode, .love-mode, .forest-mode) .judge-app-role.is-head { background: #000000; border-color: #000000; color: #ffffff; }
+
+/* Ranking: medals for the top three, photos, a hosted / co-hosted bar. */
+.judge-rank-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 2px 0 12px; font-size: 0.75rem; color: #8b949e; }
+.judge-rank-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.judge-rank-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.judge-rank-legend-note { margin-left: auto; }
+.judge-rank-legend .is-host, .judge-rank-bar .is-host { background: #388bfd; }
+.judge-rank-legend .is-co, .judge-rank-bar .is-co { background: #a371f7; }
+.judge-rank-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+.judge-rank-n {
+    flex: 0 0 28px; height: 28px; border-radius: 50%;
+    display: grid; place-items: center;
+    font-weight: 800; font-size: 0.85rem;
+    background: rgba(139, 148, 158, 0.15);
+}
+.judge-rank-row.is-medal-1 .judge-rank-n { background: linear-gradient(135deg, #ffd66b, #d4a017); color: #3d2a00; }
+.judge-rank-row.is-medal-2 .judge-rank-n { background: linear-gradient(135deg, #eef1f5, #a7b0bb); color: #2b323b; }
+.judge-rank-row.is-medal-3 .judge-rank-n { background: linear-gradient(135deg, #f2b98a, #b8733d); color: #3a1f08; }
+.judge-rank-row.is-medal-1 { border-color: rgba(212, 160, 23, 0.55); }
+.judge-rank-avatar { width: 36px; height: 36px; }
+.judge-rank-row.has-photo .judge-rank-avatar { border-color: rgba(255, 255, 255, 0.25); }
+.judge-rank-who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.judge-rank-who .judge-rank-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.judge-rank-you { margin-left: 4px; padding: 1px 7px; border-radius: 999px; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; background: var(--theme-accent, #1f6feb); color: var(--theme-accent-on, #fff); vertical-align: 2px; }
+.judge-rank-bar { display: flex; height: 5px; border-radius: 999px; overflow: hidden; background: rgba(139, 148, 158, 0.15); }
+.judge-rank-bar i { display: block; height: 100%; }
+.judge-rank-total { display: flex; flex-direction: column; align-items: center; line-height: 1; min-width: 42px; }
+.judge-rank-total small { margin-top: 2px; font-size: 0.6rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.7; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-rank-legend { color: #57606a; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-rank-n { background: rgba(31, 35, 40, 0.07); }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-rank-bar { background: rgba(31, 35, 40, 0.08); }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-rank-avatar { background-color: #eef1f4; border-color: rgba(31, 35, 40, 0.12); }
+
+/* Approvals legend: one line on phones. */
+@media (max-width: 600px) {
+  .judge-appr-legend { flex-wrap: nowrap; gap: 8px; font-size: 0.7rem; white-space: nowrap; overflow: hidden; }
+  .judge-appr-legend > span { gap: 4px; flex: 0 1 auto; min-width: 0; }
+  .judge-appr-legend .judge-app-role { padding: 1px 6px; font-size: 0.68rem; }
+}
+
+/* Decided cards: name + chips on the left, verdict pill always on the same
+   line at the right — the chips wrap instead of pushing the pill down. */
+.judge-app-body:has(> .judge-app-verdict) { flex-wrap: nowrap; }
+.judge-app-body:has(> .judge-app-verdict) .judge-app-who { flex: 1 1 auto; min-width: 0; }
+.judge-app-body:has(> .judge-app-verdict) .judge-app-meta { flex-wrap: wrap; row-gap: 3px; }
+.judge-app-body > .judge-app-verdict { flex: 0 0 auto; }
+/* Date always on its own line under the role chip, so every card matches. */
+.judge-app-meta .judge-app-date { flex-basis: 100%; }
+
+/* Exam sitting: progress bar, lettered options, clearer chosen state. */
+.judge-clock-bar { flex-wrap: wrap; row-gap: 6px; border-radius: 12px; }
+.judge-clock { font-size: 1.3rem; }
+.judge-progress { flex: 1 0 100%; height: 5px; border-radius: 999px; overflow: hidden; background: rgba(139, 148, 158, 0.2); }
+.judge-progress i { display: block; height: 100%; border-radius: inherit; background: var(--theme-accent, #1f6feb); transition: width .25s ease; }
+.judge-q { border-radius: 14px; transition: border-color .15s ease, box-shadow .15s ease; }
+.judge-q.is-done { border-color: color-mix(in srgb, var(--theme-accent, #1f6feb) 45%, transparent); }
+.judge-q.is-done .judge-q-n { background: var(--theme-accent, #1f6feb); color: var(--theme-accent-on, #fff); }
+.judge-q-text { font-size: 0.98rem; line-height: 1.4; }
+.judge-opt {
+    display: flex; align-items: center; gap: 10px;
+    text-align: left;
+    border-radius: 12px;
+    padding: 10px 12px;
+    transition: border-color .12s ease, background .12s ease, transform .08s ease;
+}
+.judge-opt:active:not(:disabled) { transform: scale(0.99); }
+.judge-opt-key {
+    flex: 0 0 26px; height: 26px; border-radius: 50%;
+    display: grid; place-items: center;
+    font-size: 0.78rem; font-weight: 800;
+    border: 1.5px solid rgba(139, 148, 158, 0.5);
+    color: #8b949e;
+    transition: background .12s ease, color .12s ease, border-color .12s ease;
+}
+.judge-opt-text { flex: 1 1 auto; min-width: 0; }
+.judge-opt.is-chosen {
+    border-color: var(--theme-accent, #1f6feb);
+    background: color-mix(in srgb, var(--theme-accent, #1f6feb) 14%, transparent);
+    font-weight: 600;
+}
+.judge-opt.is-chosen .judge-opt-key { background: var(--theme-accent, #1f6feb); border-color: var(--theme-accent, #1f6feb); color: var(--theme-accent-on, #fff); }
+.judge-opt.is-answer .judge-opt-key { background: #2ea043; border-color: #2ea043; color: #fff; }
+.judge-submit-btn { width: 100%; justify-content: center; padding: 12px; font-size: 1rem; }
+.judge-submit-btn small { font-weight: 500; opacity: 0.75; margin-left: 4px; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-progress { background: rgba(31, 35, 40, 0.1); }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-opt-key { border-color: rgba(31, 35, 40, 0.25); color: #57606a; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-opt.is-chosen { color: #1f2328; }

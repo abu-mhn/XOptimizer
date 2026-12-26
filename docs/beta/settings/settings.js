@@ -258,6 +258,13 @@ Achievement
 - The deck checked is the one used in that match: the Bey Check deck if the judge saved one, otherwise the player's registered deck, otherwise the most recent deck they used earlier in the tournament
 
 Judge
+  How to become one (current)
+- Judge: no exam. On the Apply tab, take or pick a photo of your Judge Certification and tap Send for approval. The photo is compressed on the phone and stored separately at judgeCerts/{uid}, so the Approvals list stays light; a Head Judge taps View certificate, checks it, then approves or rejects
+- Guest Judge: no exam and no certificate. Tap Request Guest Judge; a Head Judge approves it
+- Head Judge: still by exam — 30 questions, 27 to pass, open to Judges with 5 hosted or co-hosted tournaments, 24-hour wait after a fail
+- The sub-tab is called Apply for anyone who is not yet a Judge, and Exam for Judges and Head Judges
+- The sections below describe the earlier exam-only route and are kept for reference
+
   The tab
 - A Judge tab under More, open to any signed-in account — it is where the Judge tag is earned, so gating it on holding that tag would mean only judges could become judges
 - Three sub-tabs: Exam, Ranking, and Approvals (Approvals only exists for a Head Judge or a Developer)

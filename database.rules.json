@@ -451,8 +451,8 @@
       ".read": "auth != null && (root.child('users').child(auth.uid).child('tags').child('Head Judge').val() === true || root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer')",
       "$uid": {
         ".read": "auth != null && (auth.uid === $uid || (root.child('users').child(auth.uid).child('tags').child('Head Judge').val() === true || root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer'))",
-        ".write": "auth != null && ((auth.uid === $uid && (!data.exists() || data.child('status').val() !== 'approved')) || (root.child('users').child(auth.uid).child('tags').child('Head Judge').val() === true || root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer'))",
-        ".validate": "!newData.exists() || newData.hasChildren(['username', 'score', 'total', 'status', 'role'])",
+        ".write": "auth != null && ((auth.uid === $uid && (!data.exists() || data.child('status').val() !== 'approved' || (newData.child('status').val() === 'pending' && newData.child('role').val() !== data.child('role').val()))) || (root.child('users').child(auth.uid).child('tags').child('Head Judge').val() === true || root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer'))",
+        ".validate": "!newData.exists() || newData.hasChildren(['username', 'status', 'role'])",
         "username": {
           ".validate": "newData.isString() && newData.val().length <= 30"
         },
@@ -480,9 +480,19 @@
         "decidedAt": {
           ".validate": "newData.isString() && newData.val().length <= 32"
         },
+        "via": {
+          ".validate": "newData.isString() && (newData.val() === 'exam' || newData.val() === 'cert' || newData.val() === 'request')"
+        },
         "$other": {
           ".validate": false
         }
+      }
+    },
+    "judgeCerts": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || (root.child('users').child(auth.uid).child('tags').child('Head Judge').val() === true || root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer'))",
+        ".write": "auth != null && (auth.uid === $uid || (root.child('users').child(auth.uid).child('tags').child('Head Judge').val() === true || root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer'))",
+        ".validate": "!newData.exists() || (newData.isString() && newData.val().beginsWith('data:image/') && newData.val().length <= 600000)"
       }
     },
     "judgeStats": {

@@ -15,6 +15,13 @@
 //
 // HOW SOMEONE BECOMES A JUDGE
 //
+//   CURRENT ROUTE: Judge is applied for with a photo of the applicant's
+//   Judge Certification (stored at judgeCerts/{uid}); Guest Judge is a plain
+//   request with nothing attached. Both are filed as pending applications
+//   (via "cert" / "request") and approved by a Head Judge exactly as below.
+//   Only Head Judge is still earned by exam. The exam notes that follow
+//   describe that paper and the earlier exam-only route.
+//
 //   1. They sit the exam against a clock. Three outcomes:
 //        * every answer right, in time   -> applies for "Judge"
 //        * all answered in time, not all right -> applies for "Guest Judge"
@@ -460,6 +467,16 @@
   let myRecord = null;
   let myRecordFor = "";
 
+  // Applying for Judge: a photo of the applicant's Judge Certification,
+  // compressed on the device, waiting to be sent. Guest Judge is a plain
+  // request with nothing attached. Only Head Judge still takes the exam.
+  let certPhoto = "";              // JPEG data URL, ready to send
+  let certBusy = false;            // reading / compressing the picked photo
+  const CERT_MAX_EDGE = 1600;      // enough to read the certificate's text
+  const CERT_MAX_BYTES = 480000;   // the rule allows 600000
+  let certViews = {};              // uid -> data URL, loaded on demand for reviewers
+  let certOpen = "";               // uid whose certificate is shown
+
   let queue = null;                // every application, for a Head Judge
   let queueError = "";
 
@@ -514,7 +531,7 @@
     // `already` check sees to that), but showing them the paper BELOW the one
     // they passed would be odd — and worse, it is the one whose consolation
     // is Guest Judge.
-    return EXAMS[(amJudge() || holds(HEAD_TAG)) ? "head" : "judge"];
+    return EXAMS.head;
   }
 
   function score() {
@@ -800,6 +817,7 @@
       at: new Date().toISOString(),
       status: "pending",
       role: outcome.role,
+      via: "exam",
     };
     d.ref("judgeApplications/" + user.uid).set(app)
       .then(() => {
@@ -819,6 +837,101 @@
           : "Couldn't file your application: " + msg;
         render();
       });
+  }
+
+  // Shrink a photo of the certificate to one JPEG that fits a database value.
+  // Quality steps down before the size does, so the printed text survives.
+  function compressCert(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !/^image\//.test(file.type || "")) { reject(new Error("Pick a photo of your certificate.")); return; }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        let edge = CERT_MAX_EDGE;
+        while (edge >= 800) {
+          const k = Math.min(1, edge / Math.max(img.width, img.height));
+          const c = document.createElement("canvas");
+          c.width = Math.max(1, Math.round(img.width * k));
+          c.height = Math.max(1, Math.round(img.height * k));
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          let q = 0.85, out = c.toDataURL("image/jpeg", q);
+          while (out.length > CERT_MAX_BYTES && q > 0.4) { q -= 0.08; out = c.toDataURL("image/jpeg", q); }
+          if (out.length <= CERT_MAX_BYTES) { resolve(out); return; }
+          edge -= 300;
+        }
+        reject(new Error("That photo is too large. Try a closer, simpler shot."));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Couldn't read that photo.")); };
+      img.src = url;
+    });
+  }
+
+  function pickCert(file) {
+    if (!file) return;
+    certBusy = true;
+    errorMsg = "";
+    render();
+    compressCert(file)
+      .then(out => { certPhoto = out; })
+      .catch(e => { certPhoto = ""; errorMsg = (e && e.message) || String(e); })
+      .then(() => { certBusy = false; render(); });
+  }
+
+  // Files an application without the exam: Judge with a certificate photo,
+  // Guest Judge as a plain request. The photo lives in its own node
+  // (judgeCerts/{uid}) so the Approvals list doesn't download every picture.
+  function applyDirect(role) {
+    const user = me();
+    const d = db();
+    if (busy) return;
+    if (!user || !d) { errorMsg = "Couldn't reach your account. Sign in and try again."; render(); return; }
+    const withCert = role === JUDGE_TAG;
+    if (withCert && !certPhoto) { errorMsg = "Add a photo of your Judge Certification first."; render(); return; }
+    const name = myName();
+    busy = true;
+    errorMsg = "";
+    render();
+    const app = {
+      username: name,
+      key: keyFor(name),
+      at: new Date().toISOString(),
+      status: "pending",
+      role,
+      via: withCert ? "cert" : "request",
+    };
+    const photo = withCert ? d.ref("judgeCerts/" + user.uid).set(certPhoto) : Promise.resolve();
+    photo
+      .then(() => d.ref("judgeApplications/" + user.uid).set(app))
+      .then(() => {
+        myApp = app;
+        busy = false;
+        certPhoto = "";
+        render();
+      })
+      .catch(e => {
+        busy = false;
+        const msg = (e && e.message) || String(e);
+        errorMsg = /permission|denied/i.test(msg)
+          ? "The database rules don't accept this application yet. Ask a Developer to deploy the updated rules."
+          : "Couldn't send your application: " + msg;
+        render();
+      });
+  }
+
+  // A reviewer opening an applicant's certificate. Loaded only when asked.
+  function toggleCert(uid) {
+    if (certOpen === uid) { certOpen = ""; render(); return; }
+    certOpen = uid;
+    if (certViews[uid] !== undefined) { render(); return; }
+    certViews[uid] = null; // loading
+    render();
+    const d = db();
+    if (!d) return;
+    d.ref("judgeCerts/" + uid).once("value")
+      .then(snap => { certViews[uid] = snap.val() || ""; })
+      .catch(() => { certViews[uid] = ""; })
+      .then(render);
   }
 
   // A Head Judge's decision. On approval the two public markers go out with
@@ -900,7 +1013,7 @@
 
   function subTabs() {
     const tabs = [
-      { id: "exam", label: "Exam" },
+      { id: "exam", label: (amJudge() || holds(HEAD_TAG)) ? "Exam" : "Apply" },
       { id: "ranking", label: "Ranking" },
     ];
     // The Approvals tab is for Head Judges and Developers. Hiding it is not
@@ -938,14 +1051,14 @@
       const right = graded && chosen === q.a;
       const wrong = graded && chosen !== q.a;
       return `
-        <li class="judge-q${right ? " is-right" : ""}${wrong ? " is-wrong" : ""}">
+        <li class="judge-q${right ? " is-right" : ""}${wrong ? " is-wrong" : ""}${!graded && chosen != null ? " is-done" : ""}">
           <p class="judge-q-text"><span class="judge-q-n">${i + 1}</span>${esc(q.q)}</p>
           <div class="judge-q-options" role="radiogroup" aria-label="Question ${i + 1}">
             ${q.o.map((opt, oi) => `
               <button type="button" class="judge-opt${chosen === oi ? " is-chosen" : ""}${reveal && oi === q.a ? " is-answer" : ""}"
                       data-q="${i}" data-o="${oi}" role="radio"
                       aria-checked="${chosen === oi ? "true" : "false"}"
-                      ${graded ? "disabled" : ""}>${esc(opt)}</button>`).join("")}
+                      ${graded ? "disabled" : ""}><span class="judge-opt-key" aria-hidden="true">${"ABCD"[oi] || ""}</span><span class="judge-opt-text">${esc(opt)}</span></button>`).join("")}
           </div>
           ${reveal ? `<p class="judge-q-why">${esc(q.why)}</p>` : ""}
         </li>`;
@@ -953,8 +1066,11 @@
   }
 
   function examView() {
-    if (!me()) return `<p class="judge-empty">Sign in to take the judge exam.</p>`;
+    if (!me()) return `<p class="judge-empty">Sign in to apply as a judge.</p>`;
     if (!myAppRead) return `<p class="judge-empty">Loading…</p>`;
+    // Judge and Guest Judge are applied for, not examined. The exam is only
+    // the step from Judge up to Head Judge.
+    if (!amJudge() && !holds(HEAD_TAG) && phase !== "sitting" && phase !== "result") return applyView();
     if (phase === "sitting") return sittingView();
     if (phase === "result") return resultView();
     return introView();
@@ -963,34 +1079,73 @@
   // What this account already holds, or is waiting on. Shown before a sitting
   // starts and never during one — mid-exam the only thing that matters is the
   // clock.
+  function roleCard(role, cls, text) {
+    return `<div class="judge-rolecard ${cls}">
+        <span class="judge-rolecard-ico" aria-hidden="true">\u2696</span>
+        <div><span class="judge-rolecard-kicker">Your role</span>
+          <strong class="judge-rolecard-role">${esc(role)}</strong>
+          <p>${esc(text)}</p></div>
+      </div>`;
+  }
+
   function statusHead() {
     const status = myApp && myApp.status;
     const role = (myApp && myApp.role) || JUDGE_TAG;
     if (holds(HEAD_TAG)) {
-      return `<div class="judge-status is-judge">You are a Head Judge. You approve new judges from the Approvals tab, you can put a named co-host on each match of a tournament you host, and you count as a Judge everywhere one is needed. This is the top of the ladder \u2014 there is no paper above it.</div>`;
+      return roleCard("Head Judge", "is-head", "Top rank. Approve new judges, assign co-hosts to matches, and do everything a Judge can.");
     }
     if (amJudge()) {
-      return `<div class="judge-status is-judge">You are a Judge. You can create tournaments, be invited as a co-host, and be picked to oversee a Battle Royale battle.</div>`;
+      return roleCard("Judge", "", "Create tournaments, co-host, and oversee Battle Royale battles. Pass the exam below to become Head Judge.");
     }
     if (holds(GUEST_TAG)) {
-      return `<div class="judge-status is-judge">You are a Guest Judge. You can be invited to co-host and to oversee a Battle Royale battle, but not to create a tournament of your own. Sit the exam again and get every answer right to apply as a full Judge.</div>`;
+      return roleCard("Guest Judge", "is-guest", "Co-host and oversee Battle Royale battles. Send your Judge Certification below to become a full Judge.");
     }
     if (status === "approved") {
       return `<div class="judge-status is-judge">Approved as ${esc(role)}${myApp.decidedBy ? " by " + esc(myApp.decidedBy) : ""}. Setting up your tag…</div>`;
     }
     if (status === "pending") {
       return `<div class="judge-status is-pending">
-                <strong>Application sent — ${esc(role)}.</strong> You scored ${esc(myApp.score)} / ${esc(myApp.total)}
+                <strong>Application sent — ${esc(role)}.</strong> ${myApp.via === "cert"
+                  ? "Your certificate photo was sent"
+                  : myApp.via === "request" ? "Your request was sent"
+                  : `You scored ${esc(myApp.score)} / ${esc(myApp.total)}`}
                 on ${esc(shortDate(myApp.at))}. A Head Judge reviews it from here.
               </div>`;
     }
     if (status === "rejected") {
       return `<div class="judge-status is-rejected">
                 <strong>Not approved${myApp.decidedBy ? " by " + esc(myApp.decidedBy) : ""}.</strong>
-                You can sit the exam again and apply again.
+                You can apply again.
               </div>`;
     }
     return "";
+  }
+
+  function applyView() {
+    const pending = !!(myApp && myApp.status === "pending");
+    const guest = holds(GUEST_TAG);
+    const lock = pending || busy;
+    return `${statusHead()}
+      <div class="judge-apply-card">
+        <h3 class="judge-h">Judge</h3>
+        <p>Take a clear photo of your <strong>Judge Certification</strong> and send it. A Head Judge checks it
+        and approves you as a Judge: create tournaments, co-host, and oversee Battle Royale battles.</p>
+        <label class="judge-cert-pick${lock ? " is-disabled" : ""}">
+          <input type="file" id="judge-cert-file" accept="image/*"${lock ? " disabled" : ""} hidden>
+          <span class="btn">${certBusy ? "Reading photo\u2026" : certPhoto ? "Change photo" : "\u{1F4F7} Add certificate photo"}</span>
+        </label>
+        ${certPhoto ? `<img class="judge-cert-preview" src="${certPhoto}" alt="Your certificate photo">` : ""}
+        <button type="button" class="btn" id="judge-apply-cert"${!certPhoto || lock ? " disabled" : ""}>${busy ? "Sending\u2026" : "Send for approval"}</button>
+      </div>
+      ${guest ? "" : `
+      <div class="judge-apply-card">
+        <h3 class="judge-h">Guest Judge</h3>
+        <p>No certificate? Ask to be a <strong>Guest Judge</strong>: you can be invited to co-host and oversee
+        Battle Royale battles, but not create tournaments. A Head Judge approves it.</p>
+        <button type="button" class="btn" id="judge-apply-guest"${lock ? " disabled" : ""}>Request Guest Judge</button>
+      </div>`}
+      <p class="judge-note">${pending ? "You already have an application waiting on a Head Judge. " : ""}Head Judge is
+      the one role with an exam \u2014 it opens once you are a Judge.</p>`;
   }
 
   function introView() {
@@ -998,41 +1153,36 @@
     const n = exam.pool().length;
     const mins = Math.round(exam.ms / 60000);
     const head = exam.id === "head";
+    const need = needFor(exam, n);
     const again = !!(myApp || amJudge() || holds(GUEST_TAG));
+    const practice = holds(HEAD_TAG);
+    const gate = headGate(exam);
+    const rec = myRecord == null ? null : Math.min(myRecord, HEAD_MIN_EVENTS);
+    const row = (ico, title, text, cls) =>
+      `<li class="judge-rule${cls ? " " + cls : ""}"><span class="judge-rule-ico" aria-hidden="true">${ico}</span>
+         <span><strong>${title}</strong><span class="judge-rule-text">${text}</span></span></li>`;
     return `${statusHead()}
       <div class="judge-intro">
-        <h3 class="judge-h">${esc(exam.title)}</h3>
-        ${head
-          ? `<p>You already hold <strong>Judge</strong>. This is the paper above it: ${n} questions against a
-             ${mins}-minute clock, covering the official regulations <em>and</em> the Manual — creating a
-             tournament, running it, and what to do when something goes wrong. Read the Manual first; it is
-             the Tutorial button beside Open Tournaments.</p>`
-          : `<p>${n} questions on the official tournament regulations, against a ${mins}-minute clock. The
-             clock starts when you press the button below, and it does not stop if you leave this tab.</p>`}
-        <ul class="judge-intro-list">
-          ${head
-            ? `<li><strong>At least ${needFor(exam, n)} of ${n} right, in time</strong> — you apply as a <em>Head Judge</em>: approve
-               new judges, and put a named co-host on each match of a tournament you host.</li>
-               <li><strong>Anything less</strong> — nothing is filed and you stay a Judge, the answers are not
-               shown, and the paper reopens after 24 hours. There is no rung between the two, so it has no
-               consolation.</li>
-               <li><strong>Before you sit it</strong> — you need to have hosted or co-hosted at least
-               ${HEAD_MIN_EVENTS} tournaments.</li>`
-            : `<li><strong>Every answer right, in time</strong> — you apply as a <em>Judge</em>: create
-               tournaments, co-host, and oversee Battle Royale battles.</li>
-               <li><strong>All answered in time, not all right</strong> — you apply as a <em>Guest Judge</em>:
-               co-host and oversee battles, but not create tournaments of your own.</li>`}
-          <li><strong>The clock beats you</strong> — nothing is filed, and you can sit it again straight away.</li>
+        <h3 class="judge-h">${esc(exam.title)}${practice ? ` <span class="judge-tagchip">Practice</span>` : ""}</h3>
+        <div class="judge-stats">
+          <div class="judge-stat"><b>${n}</b><span>questions</span></div>
+          <div class="judge-stat"><b>${mins}</b><span>minutes</span></div>
+          <div class="judge-stat"><b>${head ? need : n}/${n}</b><span>to pass</span></div>
+        </div>
+        <p class="judge-intro-lead">${head
+          ? "Covers the official rules <em>and</em> the Manual. Read the Manual first \u2014 it's the Manual button beside Open Tournaments."
+          : "Covers the official tournament regulations."}</p>
+        <ul class="judge-rules">
+          ${head ? row("\u2714", "Pass", `${need}+ right in time \u2014 apply as <em>Head Judge</em>.`, "is-ok") : ""}
+          ${head ? row("\u2716", "Fail", "Answers stay hidden. Try again after 24 hours.", "is-bad") : ""}
+          ${head && !practice ? row("\u{1F3C6}", "Experience", `Host or co-host ${HEAD_MIN_EVENTS} tournaments first${rec == null ? "" : ` \u2014 <b>${rec}/${HEAD_MIN_EVENTS}</b> done`}.`, rec != null && rec >= HEAD_MIN_EVENTS ? "is-ok" : "") : ""}
+          ${row("\u23F1", "The clock keeps running", "Leaving the page doesn't pause it. Running out of time files nothing.")}
         </ul>
-        <p class="judge-note">${holds(HEAD_TAG)
-          ? "You already hold Head Judge, so nothing is filed \u2014 sit it whenever you want to check yourself against it. "
-          : ""}The questions come in a different order every sitting. ${head
-          ? "A Head Judge approves the application before the role is granted, and approving it drops your Judge tag — the roles are a ladder, not a collection."
-          : "Either way, a Head Judge approves the application before the role is granted."}</p>
+        ${practice ? `<p class="judge-note">You already hold Head Judge \u2014 sit it any time to test yourself. Nothing is filed.</p>` : ""}
       </div>
       <div class="judge-actions">
-        ${headGate(exam) ? `<div class="judge-status is-wait">${esc(headGate(exam))}</div>` : ""}
-        <button type="button" class="btn" id="judge-start"${headGate(exam) ? " disabled" : ""}>${again ? "Sit the exam again" : "Start the exam"}</button>
+        ${gate ? `<div class="judge-status is-wait">${esc(gate)}</div>` : ""}
+        <button type="button" class="btn judge-start-btn" id="judge-start"${gate ? " disabled" : ""}>${again ? "Start exam" : "Start the exam"}</button>
       </div>`;
   }
 
@@ -1045,10 +1195,13 @@
         <span class="judge-clock-label">Time left</span>
         <span class="judge-clock${left <= warnAt ? " is-low" : ""}" id="judge-clock">${clock(left)}</span>
         <span class="judge-clock-count" id="judge-answered">${answeredCount()} / ${paper.length} answered</span>
+        <span class="judge-progress" aria-hidden="true"><i style="width:${paper.length ? (answeredCount() / paper.length * 100).toFixed(1) : 0}%"></i></span>
       </div>
       <ol class="judge-quiz">${renderQuestions()}</ol>
       <div class="judge-actions">
-        <button type="button" class="btn" id="judge-submit">Submit answers</button>
+        <button type="button" class="btn judge-submit-btn${answeredAll() ? " is-ready" : ""}" id="judge-submit">${answeredAll()
+          ? "Submit answers"
+          : `Submit answers <small>(${paper.length - answeredCount()} left)</small>`}</button>
       </div>`;
   }
 
@@ -1111,17 +1264,31 @@
     }
     const mine = me() && me().uid;
     return `
-      <p class="judge-note">Counted when a tournament finishes and is archived. Co-hosting counts only if you
-      actually opened the room — being listed as a sub-host isn't enough.</p>
+      <div class="judge-rank-legend">
+        <span><i class="is-host"></i>Hosted</span><span><i class="is-co"></i>Co-hosted</span>
+        <span class="judge-rank-legend-note">Counts once a tournament finishes</span>
+      </div>
       <ol class="judge-rank">
-        ${ranking.map((r, i) => `
-          <li class="judge-rank-row${r.uid === mine ? " is-me" : ""}">
+        ${ranking.map((r, i) => {
+          const max = ranking[0].total || 1;
+          const medal = i < 3 ? ` is-medal is-medal-${i + 1}` : "";
+          const key = keyFor(r.name);
+          return `
+          <li class="judge-rank-row${r.uid === mine ? " is-me" : ""}${medal}"${key ? ` data-face="${esc(key)}"` : ""}>
             <span class="judge-rank-n">${i + 1}</span>
-            <span class="judge-rank-name">${esc(r.name || "Unnamed judge")}</span>
-            <span class="judge-rank-split">${r.hosted} hosted · ${r.cohosted} co-hosted</span>
-            <span class="judge-rank-total">${r.total}</span>
-          </li>`).join("")}
-      </ol>`;
+            <span class="judge-app-avatar judge-rank-avatar" aria-hidden="true"></span>
+            <span class="judge-rank-who">
+              <span class="judge-rank-name">${esc(r.name || "Unnamed judge")}${r.uid === mine ? ` <span class="judge-rank-you">You</span>` : ""}</span>
+              <span class="judge-rank-bar" aria-hidden="true">
+                <i class="is-host" style="width:${(r.hosted / max * 100).toFixed(1)}%"></i><i class="is-co" style="width:${(r.cohosted / max * 100).toFixed(1)}%"></i>
+              </span>
+              <span class="judge-rank-split">${r.hosted} hosted · ${r.cohosted} co-hosted</span>
+            </span>
+            <span class="judge-rank-total">${r.total}<small>events</small></span>
+          </li>`;
+        }).join("")}
+      </ol>
+      <p class="judge-note">Co-hosting counts only if you actually opened the room \u2014 being listed as a sub-host isn't enough.</p>`;
   }
 
   function approveView() {
@@ -1149,31 +1316,49 @@
             <span class="judge-app-name">${esc(a.username || a.uid)}</span>
             <span class="judge-app-meta">
               <span class="judge-app-role${guest ? " is-guest" : ""}${head ? " is-head" : ""}">${esc(a.role || JUDGE_TAG)}</span>
-              <span class="judge-app-score">${esc(a.score)} / ${esc(a.total)}</span>
+              ${a.via === "cert" ? `<span class="judge-app-score">Certificate</span>`
+                : a.via === "request" ? `<span class="judge-app-score">Request</span>`
+                : head && a.score != null ? `<span class="judge-app-score">${esc(a.score)} / ${esc(a.total)}</span>` : ""}
               <span class="judge-app-date">${esc(shortDate(a.at))}</span>
             </span>
           </div>
+          ${a.via === "cert" ? `<button type="button" class="judge-app-btn is-cert" data-cert="${esc(a.uid)}">${certOpen === a.uid ? "Hide certificate" : "View certificate"}</button>` : ""}
           ${showActions
             ? `<div class="judge-app-actions">
                  <button type="button" class="judge-app-btn is-approve" data-approve="${esc(a.uid)}" ${busy ? "disabled" : ""}>Approve</button>
                  <button type="button" class="judge-app-btn is-reject" data-reject="${esc(a.uid)}" ${busy ? "disabled" : ""}>Reject</button>
                </div>`
-            : `<span class="judge-app-verdict">${a.status === "approved" ? "Approved" : "Rejected"}${a.decidedBy ? " · " + esc(a.decidedBy) : ""}</span>`}
+            : `<span class="judge-app-verdict ${a.status === "approved" ? "is-ok" : "is-bad"}">${a.status === "approved" ? "\u2714 Approved" : "\u2716 Rejected"}${a.decidedBy ? `<small>by ${esc(a.decidedBy)}</small>` : ""}</span>`}
         </div>
+        ${certOpen === a.uid ? `<div class="judge-cert-view">${certViews[a.uid] === null
+          ? `<p class="judge-empty">Loading certificate\u2026</p>`
+          : certViews[a.uid]
+            ? `<a href="${certViews[a.uid]}" target="_blank" rel="noopener"><img src="${certViews[a.uid]}" alt="Judge Certification of ${esc(a.username || "")}"></a>`
+            : `<p class="judge-empty">No certificate photo found.</p>`}</div>` : ""}
       </li>`;
     };
 
     return `
-      <p class="judge-note">Each row says which role the exam earned them — a perfect paper asks for Judge,
-      anything less asks for Guest Judge. Approving grants that role and nothing more. The badge and the
-      Battle Royale picker update at once; the tag itself lands on their account the next time they open
-      the app.</p>
-      <h3 class="judge-h">Waiting${pending.length ? ` (${pending.length})` : ""}</h3>
+      <div class="judge-stats judge-appr-stats">
+        <div class="judge-stat is-wait"><b>${pending.length}</b><span>waiting</span></div>
+        <div class="judge-stat is-ok"><b>${decided.filter(a => a.status === "approved").length}</b><span>approved</span></div>
+        <div class="judge-stat is-bad"><b>${decided.filter(a => a.status === "rejected").length}</b><span>rejected</span></div>
+      </div>
+      <p class="judge-appr-lead">Check each request, then approve or reject. The badge updates straight away.</p>
+      <div class="judge-appr-legend">
+        <span><span class="judge-app-role">Judge</span> cert</span>
+        <span><span class="judge-app-role is-guest">Guest Judge</span> request</span>
+        <span><span class="judge-app-role is-head">Head Judge</span> exam</span>
+      </div>
+      <h3 class="judge-h">Waiting</h3>
       ${pending.length
         ? `<ul class="judge-apps">${pending.map(a => card(a, true)).join("")}</ul>`
-        : `<p class="judge-empty">Nothing waiting.</p>`}
+        : `<div class="judge-appr-empty"><span aria-hidden="true">\u2714</span><strong>All caught up</strong><small>New requests will show up here.</small></div>`}
       ${decided.length
-        ? `<h3 class="judge-h">Decided</h3><ul class="judge-apps">${decided.slice(0, 30).map(a => card(a, false)).join("")}</ul>`
+        ? `<details class="judge-appr-decided"${pending.length ? "" : " open"}>
+             <summary><span class="judge-h">Decided</span><span class="judge-appr-count">${decided.length}</span></summary>
+             <ul class="judge-apps">${decided.slice(0, 30).map(a => card(a, false)).join("")}</ul>
+           </details>`
         : ""}`;
   }
 
@@ -1228,6 +1413,13 @@
       finishExam();
     });
     on("#judge-apply", apply);
+    on("#judge-apply-cert", () => applyDirect(JUDGE_TAG));
+    on("#judge-apply-guest", () => {
+      if (confirm("Request to become a Guest Judge?")) applyDirect(GUEST_TAG);
+    });
+    const certInput = root.querySelector("#judge-cert-file");
+    if (certInput) certInput.addEventListener("change", () => pickCert(certInput.files && certInput.files[0]));
+    root.querySelectorAll("[data-cert]").forEach(btn => btn.addEventListener("click", () => toggleCert(btn.dataset.cert)));
 
     root.querySelectorAll("[data-approve]").forEach(btn => {
       btn.addEventListener("click", () => {

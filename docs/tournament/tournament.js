@@ -5826,8 +5826,27 @@ function liveCamAnswerViewer(b, vid, v) {
       return pc.createAnswer();
     })
     .then(a => pc.setLocalDescription(a))
-    .then(() => { if (liveCamBroadcast === b) return vRef.child("answer").set(pc.localDescription.sdp); })
+    .then(() => { liveCamCapSender(pc); if (liveCamBroadcast === b) return vRef.child("answer").set(pc.localDescription.sdp); })
     .catch(e => { console.warn("Live camera answer failed:", e); liveCamDropPeer(b, vid); });
+}
+
+// Each viewer is its own encode and upload from the judge's phone, so keep
+// every copy light: about 540p and 1 Mbps, and when the connection or the
+// phone struggles, drop sharpness before frames so the spin stays smooth.
+// The camera itself still captures 720p for the on-phone replay.
+function liveCamCapSender(pc) {
+  try {
+    pc.getSenders().forEach(sender => {
+      if (!sender.track || sender.track.kind !== "video" || typeof sender.getParameters !== "function") return;
+      const p = sender.getParameters();
+      if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+      p.encodings[0].maxBitrate = 1000000;
+      p.encodings[0].maxFramerate = 30;
+      p.encodings[0].scaleResolutionDownBy = 1.333;
+      p.degradationPreference = "maintain-framerate";
+      sender.setParameters(p).catch(() => {});
+    });
+  } catch (e) { /* keep the browser default */ }
 }
 
 function liveCamDropPeer(b, vid) {
@@ -15885,8 +15904,8 @@ function showRegistrationPopup(room, options = {}) {
   const deckHint = popup.querySelector(".register-deck-hint");
   if (deckHint) {
     deckHint.textContent = allowEmptyDeck
-      ? "Deck is optional for guests — you can skip it and leave the slots empty. To add combos, tap a slot or paste a deck from the Deck tab."
-      : "Deck is optional — you can register with the slots empty and the judge fills one in at your first match. Register a full 3-combo deck instead and you earn DOUBLE ranking points. Tap a slot to build it, or drag a slot by its handle to reorder.";
+      ? "Deck is optional for guests. Tap a slot to add a combo."
+      : "Deck is optional — the judge can fill it in at your first match. A full 3-combo deck earns DOUBLE ranking points. Tap a slot to build it.";
   }
   // `lockName` makes the name field read-only (used by the "Register myself"
   // flow so the host can't impersonate someone else from their own device).

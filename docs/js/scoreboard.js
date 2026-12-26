@@ -100,17 +100,65 @@ let scoreboardSaveCallback = null;
     '<video class="sb-livefull-video" muted autoplay playsinline aria-hidden="true"></video>' +
     '<div class="sb-livefull-top">' +
       '<span class="sb-livefull-tag"><span class="sb-live-dot" aria-hidden="true"></span>LIVE</span>' +
+      '<span class="sb-lf-round"><span class="sb-lf-round-r">1st Round</span><span class="sb-lf-round-b">1st Bey</span></span>' +
       '<button type="button" class="sb-livefull-replay">&#x27F2; Replay</button>' +
-      '<button type="button" class="sb-livefull-close">Back to scoreboard &times;</button>' +
+      '<button type="button" class="sb-livefull-close" title="Back to scoreboard" aria-label="Back to scoreboard">&times;</button>' +
     '</div>';
   overlay.appendChild(liveFull);
   const liveFullVideo = liveFull.querySelector(".sb-livefull-video");
+
+  // Score from the camera view: one panel per side of the board, each a copy
+  // of that side's finish buttons. A tap presses the board's own button, so
+  // the score, sound, undo history and save all work exactly as on the board.
+  // "Left"/"right" follow the board (side a / side b), swaps included.
+  const LF_FINISHES = [["Spin", "1"], ["Over", "2"], ["Burst", "2"], ["Extreme", "3"]];
+  function lfPanel(side) {
+    return '<div class="sb-lf-side sb-lf-' + side + '">' +
+      '<div class="sb-lf-head"><span class="sb-lf-name"></span><span class="sb-lf-score">0</span></div>' +
+      LF_FINISHES.map(([label, d]) =>
+        '<button type="button" class="sb-lf-btn" data-lf-side="' + side + '" data-lf-label="' + label + '">' +
+        label + ' <small>+' + d + '</small></button>').join("") +
+      '<button type="button" class="sb-lf-undo" data-lf-undo="' + side + '" title="Undo this side\'s last score">&#x21B6; Undo</button>' +
+    '</div>';
+  }
+  liveFull.insertAdjacentHTML("beforeend", lfPanel("a") + lfPanel("b") +
+    '<button type="button" class="sb-lf-save hidden">&#x2713; Save score</button>');
+  const lfSave = liveFull.querySelector(".sb-lf-save");
+  function boardFinishBtn(side, label) {
+    return Array.from(overlay.querySelectorAll('.sb-btn[data-side="' + side + '"]'))
+      .find(b => b.textContent.trim() === label) || null;
+  }
+  liveFull.querySelectorAll(".sb-lf-btn").forEach(btn => btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const target = boardFinishBtn(btn.dataset.lfSide, btn.dataset.lfLabel);
+    if (target) target.click();
+  }));
+  liveFull.querySelectorAll(".sb-lf-undo").forEach(btn => btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    undoLastPress(btn.dataset.lfUndo);
+  }));
+  lfSave.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (closeBtn && !closeBtn.classList.contains("hidden")) closeBtn.click();
+  });
+  function paintLiveFullScore() {
+    const names = overlay.querySelectorAll(".scoreboard-side .scoreboard-player-name");
+    const setTxt = (sel, txt) => { const el = liveFull.querySelector(sel); if (el) el.textContent = txt; };
+    setTxt(".sb-lf-a .sb-lf-name", names[0] ? names[0].textContent : "A");
+    setTxt(".sb-lf-b .sb-lf-name", names[1] ? names[1].textContent : "B");
+    setTxt(".sb-lf-a .sb-lf-score", scoreAEl.textContent);
+    setTxt(".sb-lf-b .sb-lf-score", scoreBEl.textContent);
+    if (roundEl) setTxt(".sb-lf-round-r", roundEl.textContent);
+    if (beyEl) setTxt(".sb-lf-round-b", beyEl.textContent);
+    lfSave.classList.toggle("hidden", !closeBtn || closeBtn.classList.contains("hidden"));
+  }
   liveFullVideo.muted = true;
   liveFullVideo.playsInline = true;
   function openLiveFull() {
     if (!liveCamOn || !livePreview.srcObject) return;
     if (liveFullVideo.srcObject !== livePreview.srcObject) liveFullVideo.srcObject = livePreview.srcObject;
     liveFull.classList.remove("hidden");
+    paintLiveFullScore();
     const p = liveFullVideo.play();
     if (p && p.catch) p.catch(() => {});
   }
@@ -140,7 +188,9 @@ let scoreboardSaveCallback = null;
 
   function replayMime() {
     if (typeof MediaRecorder !== "function") return null;
-    const types = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
+    // VP8 first: most phones encode it in hardware. VP9 is done by the CPU
+    // and, with two recorders running, is what made phones run hot.
+    const types = ["video/webm;codecs=vp8", "video/webm", "video/mp4", "video/webm;codecs=vp9"];
     for (const t of types) {
       try { if (MediaRecorder.isTypeSupported(t)) return t; } catch (e) {}
     }
@@ -152,7 +202,7 @@ let scoreboardSaveCallback = null;
     if (mime === null) return;
     let rec;
     try {
-      rec = new MediaRecorder(replayStream, mime ? { mimeType: mime, videoBitsPerSecond: 2500000 } : undefined);
+      rec = new MediaRecorder(replayStream, mime ? { mimeType: mime, videoBitsPerSecond: 1500000 } : undefined);
     } catch (e) { return; }
     const slot = { rec, chunks: [], startedAt: Date.now(), timer: null, waiters: [] };
     rec.ondataavailable = (e) => {
@@ -458,6 +508,7 @@ let scoreboardSaveCallback = null;
     paintSaveBtn();
     if (roundEl) roundEl.textContent = `${ordinal(currentRound())} Round`;
     if (beyEl) beyEl.textContent = `${ordinal(currentBey())} Bey`;
+    paintLiveFullScore();
     if (typeof scoreboardScoreChange === "function") {
       // `swapped` (declared below) flips the visible sides — re-key so the
       // callback always receives scores in the original m.a / m.b order.
