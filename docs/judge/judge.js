@@ -1121,6 +1121,33 @@
     return "";
   }
 
+  // Side-by-side of the three roles, shown under Apply and Exam.
+  function rolesTable() {
+    const Y = `<span class="judge-cmp-yes" aria-label="Yes">\u2714</span>`;
+    const N = `<span class="judge-cmp-no" aria-label="No">\u2716</span>`;
+    const rows = [
+      ["How to get it", "Ask for it", "Certificate photo", `Exam (27/30) + ${HEAD_MIN_EVENTS} events`],
+      ["Co-host &amp; score matches", Y, Y, Y],
+      ["Oversee Battle Royale", Y, Y, Y],
+      ["Create tournaments", N, Y, Y],
+      ["Assign judges to matches", N, N, Y],
+      ["Approve new judges", N, N, Y],
+    ];
+    const mine = holds(HEAD_TAG) ? 3 : amJudge() ? 2 : holds(GUEST_TAG) ? 1 : 0;
+    const th = (label, i, cls) => `<th class="${cls}${mine === i ? " is-mine" : ""}">${label}${mine === i ? `<small>You</small>` : ""}</th>`;
+    return `
+      <details class="judge-cmp" open>
+        <summary>Compare roles</summary>
+        <div class="judge-cmp-wrap">
+          <table class="judge-cmp-table">
+            <thead><tr><th></th>${th("Guest Judge", 1, "is-guest")}${th("Judge", 2, "is-judge")}${th("Head Judge", 3, "is-head")}</tr></thead>
+            <tbody>${rows.map(([label, ...cells]) =>
+              `<tr><th scope="row">${label}</th>${cells.map((c, i) => `<td${mine === i + 1 ? ` class="is-mine"` : ""}>${c}</td>`).join("")}</tr>`).join("")}</tbody>
+          </table>
+        </div>
+      </details>`;
+  }
+
   function applyView() {
     const pending = !!(myApp && myApp.status === "pending");
     const guest = holds(GUEST_TAG);
@@ -1145,7 +1172,8 @@
         <button type="button" class="btn" id="judge-apply-guest"${lock ? " disabled" : ""}>Request Guest Judge</button>
       </div>`}
       <p class="judge-note">${pending ? "You already have an application waiting on a Head Judge. " : ""}Head Judge is
-      the one role with an exam \u2014 it opens once you are a Judge.</p>`;
+      the one role with an exam \u2014 it opens once you are a Judge.</p>
+      ${rolesTable()}`;
   }
 
   function introView() {
@@ -1183,7 +1211,8 @@
       <div class="judge-actions">
         ${gate ? `<div class="judge-status is-wait">${esc(gate)}</div>` : ""}
         <button type="button" class="btn judge-start-btn" id="judge-start"${gate ? " disabled" : ""}>${again ? "Start exam" : "Start the exam"}</button>
-      </div>`;
+      </div>
+      ${rolesTable()}`;
   }
 
   function sittingView() {

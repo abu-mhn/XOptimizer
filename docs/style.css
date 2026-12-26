@@ -24379,3 +24379,38 @@ body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-rank-avata
 body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-progress { background: rgba(31, 35, 40, 0.1); }
 body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-opt-key { border-color: rgba(31, 35, 40, 0.25); color: #57606a; }
 body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-opt.is-chosen { color: #1f2328; }
+
+/* Judge roles comparison table. */
+.judge-cmp { margin-top: 18px; }
+.judge-cmp > summary {
+    cursor: pointer; list-style: none;
+    display: flex; align-items: center; gap: 8px;
+    font-size: 0.74rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+    color: #8b949e; padding: 6px 0;
+}
+.judge-cmp > summary::-webkit-details-marker { display: none; }
+.judge-cmp > summary::after { content: "\25BE"; margin-left: auto; transition: transform .15s ease; }
+.judge-cmp:not([open]) > summary::after { transform: rotate(-90deg); }
+.judge-cmp-wrap { border: 1px solid #30363d; border-radius: 12px; overflow: hidden; }
+.judge-cmp-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 0.8rem; }
+.judge-cmp-table th, .judge-cmp-table td { padding: 9px 6px; text-align: center; vertical-align: middle; border-bottom: 1px solid #21262d; color: #c9d1d9; }
+.judge-cmp-table tbody tr:last-child > * { border-bottom: 0; }
+.judge-cmp-table thead th { font-size: 0.74rem; font-weight: 800; line-height: 1.2; color: #e6edf3; background: rgba(255, 255, 255, 0.04); }
+.judge-cmp-table thead th:first-child { width: 34%; }
+.judge-cmp-table thead th small { display: block; margin-top: 3px; font-size: 0.6rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--theme-accent-text, #58a6ff); }
+.judge-cmp-table thead th.is-guest { border-top: 3px solid #388bfd; }
+.judge-cmp-table thead th.is-judge { border-top: 3px solid #3fb950; }
+.judge-cmp-table thead th.is-head { border-top: 3px solid #d29922; }
+.judge-cmp-table tbody th { text-align: left; padding-left: 10px; font-weight: 600; color: #e6edf3; }
+.judge-cmp-table tbody tr:first-child td { font-size: 0.7rem; line-height: 1.25; font-weight: 600; }
+.judge-cmp-table .is-mine { background: color-mix(in srgb, var(--theme-accent, #1f6feb) 10%, transparent); }
+.judge-cmp-yes, .judge-cmp-no { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 0.72rem; }
+.judge-cmp-yes { background: rgba(63, 185, 80, 0.18); color: #3fb950; }
+.judge-cmp-no { background: rgba(139, 148, 158, 0.14); color: #6e7681; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-cmp > summary { color: #57606a; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-cmp-wrap { border-color: rgba(31, 35, 40, 0.15); background: #fff; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-cmp-table th, body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-cmp-table td { color: #424a53; border-bottom-color: rgba(31, 35, 40, 0.08); }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-cmp-table thead th, body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-cmp-table tbody th { color: #1f2328; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-cmp-table thead th { background: #f6f8fa; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-cmp-yes { background: #dafbe1; color: #1a7f37; }
+body:is(.light-mode, .love-mode, .forest-mode, .tropical-mode) .judge-cmp-no { background: #eef1f4; color: #8c959f; }
