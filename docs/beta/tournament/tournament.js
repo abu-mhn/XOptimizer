@@ -271,6 +271,18 @@ function isCurrentUserSubHost() {
   return !!(key && swissSubHosts && swissSubHosts[key]);
 }
 
+// A Head Judge who is a sub-host here runs the room like its host: start,
+// groups, event details, sub-hosts, add / remove / reshuffle / move,
+// reopen and reset. A sub-host without the tag keeps to scoring.
+function isSwissHeadJudgeSubHost() {
+  return !swissIsHost && !swissArchiveView && !!swissCanEdit && !!swissEditCode &&
+    typeof window.isHeadJudge === "function" && !!window.isHeadJudge();
+}
+// The host's own controls: the host, or a Head Judge sub-host.
+function swissHostPowers() {
+  return !!(swissIsHost || isSwissAdmin() || isSwissHeadJudgeSubHost());
+}
+
 // Co-host (edit) access goes to the host and to any signed-in user whose
 // username the host added to the room's sub-host list.
 function recomputeSwissCanEdit() {
@@ -1202,11 +1214,11 @@ function setSwissRegSort(mode) {
   catch (e) {}
 }
 
-// True when the signed-in account may toggle fee-paid status: the host always,
-// or a Keeper who's in the room as a co-host (so the write passes the rules).
+// True when the signed-in account may toggle fee-paid status: the host (or a
+// Head Judge sub-host) always, or a Keeper who's in the room as a co-host.
 function canMarkFeePaid() {
   const isKeeperAcct = typeof window.isKeeper === "function" && window.isKeeper();
-  return !!swissCanEdit && (swissIsHost || isKeeperAcct);
+  return !!swissCanEdit && (swissHostPowers() || isKeeperAcct);
 }
 
 // Toggle one registrant's fee-paid flag. Writes registrants/<id>/paid; the
@@ -2141,7 +2153,7 @@ function findMyRegistrantIds(state, editCode) {
 // and paid out ranking / Revox points, those slots are exactly what stops the
 // same players being paid a second time when it's re-run.
 function reopenSwissRegistration() {
-  if (!swissCanEdit) return;
+  if (!swissHostPowers()) return;
   const state = loadSwiss();
   if (isRegisteringPhase(state)) return; // already on the registration screen
   const scored = Object.values(state.matches || {}).some(
@@ -2188,7 +2200,7 @@ function resetSwiss(opt) {
   const hasAny = state.groups || Object.keys(state.matches || {}).length > 0 || isRegisteringPhase(state);
   const inRoom = !!swissEditCode;
   const asAdmin = !swissIsHost && isSwissAdmin();
-  const actsAsHost = swissIsHost || asAdmin;
+  const actsAsHost = swissIsHost || asAdmin || isSwissHeadJudgeSubHost();
   // Self-cancel — registrant IDs the user owns in this room. Only
   // meaningful for non-hosts during the registering phase: hosts use
   // the X-next-to-name button, and a started tournament can't have its
@@ -2207,7 +2219,7 @@ function resetSwiss(opt) {
     promptMsg = `Admin: close ${tName} for everyone?
 
 The room is deleted and it leaves Open Tournaments. Registrants and scores in it are removed. This can't be undone.`;
-  } else if (inRoom && !swissIsHost) {
+  } else if (inRoom && !actsAsHost) {
     promptMsg = myRegIds.length
       ? "Withdraw from this tournament?\n\nYour registration will be removed and you leave the room."
       : "Leave this live room?";
@@ -2320,6 +2332,8 @@ function leaveSwissRoomAsHost() {
     if (typeof renderMyTournaments === "function") renderMyTournaments();
     return;
   }
+  // A Head Judge sub-host steps out like any sub-host: nothing to hand over.
+  if (isSwissHeadJudgeSubHost()) { browseOtherTournaments(); return; }
   if (!swissIsHost) return;
   const state = loadSwiss();
   const regs = (typeof listRegistrants === "function") ? listRegistrants(state).length : 0;
@@ -2951,10 +2965,10 @@ let swissGroupViews = {}; // gi -> "matches" | "standings"
 // tournament stops moving.
 let swissAssignOpenId = null;   // the match whose judge picker is open, if any
 
-// Only the host assigns, and only when that host is a Head Judge. A plain
-// Judge hosting runs the tournament exactly as before.
+// The host assigns judges, whatever their own badge — and so does a Head
+// Judge who is a sub-host here.
 function canAssignMatches() {
-  return !!(swissIsHost && typeof window.isHeadJudge === "function" && window.isHeadJudge());
+  return swissHostPowers();
 }
 
 // Who this match can be handed to, and who is already busy.
@@ -4284,7 +4298,7 @@ function bindSwissJoinCodeButton(view) {
 // and closing the room is the right end to it, so a second Leave beside it
 // would be two words for two different things.
 function renderSwissHostLeaveButton(exitState) {
-  if (!(swissIsHost || isSwissAdmin()) || !swissEditCode) return "";
+  if (!(swissIsHost || isSwissAdmin() || isSwissHeadJudgeSubHost()) || !swissEditCode) return "";
   if (exitState && exitState.done) return "";
   return `<button type="button" id="swiss-leave" class="btn btn-leave btn-icon-sm" title="Leave \u2014 the tournament keeps running" aria-label="Leave \u2014 the tournament keeps running">
             <img src="assets/icons/logout.png" alt=""
@@ -4445,6 +4459,7 @@ function updateCoHostUsernameOptions(query) {
 }
 
 function showCoHostsPopup() {
+  if (!swissHostPowers()) return; // host / Head Judge sub-host only
   const popup = document.getElementById("tournament-cohosts-popup");
   if (!popup) return;
   const input = popup.querySelector("#cohost-username-input");
@@ -6872,7 +6887,7 @@ function renderSwiss() {
     (isSwissOnly && groupStageDone ? renderCombinedSwissStandings(state) : "");
   const finalStageFirst = groupStageDone && !!finalStageHtml;
   const showStartKnockoutBtn = groupStageDone && !bracketActive && canEdit;
-  const exitBtn = swissExitButtonState(state, !inRoomNonHost, inRoom);
+  const exitBtn = swissExitButtonState(state, !inRoomNonHost || isSwissHeadJudgeSubHost(), inRoom);
   const resetTitle = exitBtn.title;
 
   // Hosts and co-hosts can rename via a popup; viewers see a static label.
@@ -6922,15 +6937,15 @@ function renderSwiss() {
             return `<button type="button" id="swiss-live-watch" class="btn btn-icon-sm swiss-live-btn${liveN ? " has-live" : ""}" aria-label="Watch live matches" title="Watch a live match"><span class="swiss-live-dot" aria-hidden="true"></span><span class="swiss-toolbar-btn-label">Live${liveN ? ` · ${liveN}` : ""}</span></button>`;
           })()}
           ${state.matches && Object.keys(state.matches).length ? `<button type="button" id="swiss-score-log" class="btn btn-icon-sm" aria-label="Score log" title="Who saved each score, and when"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 2.05 4.95l-1.42 1.42A9 9 0 1 0 13 3zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg><span class="swiss-toolbar-btn-label">Log</span></button>` : ""}
-          ${canEdit && !tournamentComplete && !swissArchiveView ? `<button type="button" id="swiss-event-details" class="btn btn-icon-sm" aria-label="Edit event details" title="Date, time, stadium and rule — what Share sends"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-2 .9-2 2v14a2 2 0 002 2h14c1.1 0 2-.9 2-2V6a2 2 0 00-2-2zm0 16H5V10h14v10zM5 8V6h14v2H5z"/></svg><span class="swiss-toolbar-btn-label">Details</span></button>` : ""}
+          ${swissHostPowers() && !tournamentComplete && !swissArchiveView ? `<button type="button" id="swiss-event-details" class="btn btn-icon-sm" aria-label="Edit event details" title="Date, time, stadium and rule — what Share sends"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-2 .9-2 2v14a2 2 0 002 2h14c1.1 0 2-.9 2-2V6a2 2 0 00-2-2zm0 16H5V10h14v10zM5 8V6h14v2H5z"/></svg><span class="swiss-toolbar-btn-label">Details</span></button>` : ""}
           ${canEdit && !tournamentComplete && state.matches && Object.keys(state.matches).length ? `<button type="button" id="swiss-monitor" class="btn btn-icon-sm swiss-monitor-btn" aria-label="Open calling monitor" title="Open the calling monitor on a second screen / projector"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M20 3H4c-1.1 0-2 .9-2 2v11c0 1.1.9 2 2 2h6l-2 3v1h8v-1l-2-3h6c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 13H4V5h16v11z"/></svg><span class="swiss-toolbar-btn-label">Monitor</span></button>` : ""}
-          ${swissIsHost && !tournamentComplete ? renderCoHostsButton() : ""}
-          ${canEdit && !tournamentComplete && canAddParticipant(state) ? `<button type="button" id="swiss-edit-participants" class="btn btn-icon-sm btn-icon-plus" aria-label="Add participant" title="Add participant"><span class="swiss-toolbar-btn-plus-icon">+</span><span class="swiss-toolbar-btn-label">Add</span></button>` : ""}
-          ${canEdit && !tournamentComplete && canAddParticipant(state) ? `<button type="button" id="swiss-remove-participants" class="btn btn-icon-sm btn-icon-minus" aria-label="Remove participant" title="Remove participant"><span class="swiss-toolbar-btn-plus-icon">&minus;</span><span class="swiss-toolbar-btn-label">Remove</span></button>` : ""}
-          ${canEdit && !tournamentComplete && canReshuffleTournament(state) ? `<button type="button" id="swiss-reshuffle" class="btn btn-icon-sm" aria-label="Reshuffle draw" title="Reshuffle the Round 1 draw"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.66 6.83-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-2.8-2.71z"/></svg><span class="swiss-toolbar-btn-label">Reshuffle</span></button>` : ""}
-          ${canEdit && !tournamentComplete && canReshuffleTournament(state) && state.groups && state.groups.length > 1 ? `<button type="button" id="swiss-move-participant" class="btn btn-icon-sm" aria-label="Move participant" title="Move a player to another group"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M6.99 11 3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></svg><span class="swiss-toolbar-btn-label">Move</span></button>` : ""}
+          ${swissHostPowers() && !tournamentComplete ? renderCoHostsButton() : ""}
+          ${swissHostPowers() && !tournamentComplete && canAddParticipant(state) ? `<button type="button" id="swiss-edit-participants" class="btn btn-icon-sm btn-icon-plus" aria-label="Add participant" title="Add participant"><span class="swiss-toolbar-btn-plus-icon">+</span><span class="swiss-toolbar-btn-label">Add</span></button>` : ""}
+          ${swissHostPowers() && !tournamentComplete && canAddParticipant(state) ? `<button type="button" id="swiss-remove-participants" class="btn btn-icon-sm btn-icon-minus" aria-label="Remove participant" title="Remove participant"><span class="swiss-toolbar-btn-plus-icon">&minus;</span><span class="swiss-toolbar-btn-label">Remove</span></button>` : ""}
+          ${swissHostPowers() && !tournamentComplete && canReshuffleTournament(state) ? `<button type="button" id="swiss-reshuffle" class="btn btn-icon-sm" aria-label="Reshuffle draw" title="Reshuffle the Round 1 draw"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.66 6.83-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-2.8-2.71z"/></svg><span class="swiss-toolbar-btn-label">Reshuffle</span></button>` : ""}
+          ${swissHostPowers() && !tournamentComplete && canReshuffleTournament(state) && state.groups && state.groups.length > 1 ? `<button type="button" id="swiss-move-participant" class="btn btn-icon-sm" aria-label="Move participant" title="Move a player to another group"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M6.99 11 3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></svg><span class="swiss-toolbar-btn-label">Move</span></button>` : ""}
           ${!tournamentComplete && !swissArchiveView && swissRoomRef && isSwissAdmin() ? `<button type="button" id="swiss-dev-end" class="btn btn-icon-sm is-destructive" aria-label="End tournament" title="Admin: end this tournament now, as it stands"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M6 6h12v12H6z"/></svg><span class="swiss-toolbar-btn-label">End</span></button>` : ""}
-          ${canEdit && !tournamentComplete && !swissArchiveView ? `<button type="button" id="swiss-reopen" class="btn btn-icon-sm" aria-label="Reopen registration" title="Back to registration — change the format, then start again. Registrants are kept."><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg><span class="swiss-toolbar-btn-label">Reopen</span></button>` : ""}
+          ${swissHostPowers() && !tournamentComplete && !swissArchiveView ? `<button type="button" id="swiss-reopen" class="btn btn-icon-sm" aria-label="Reopen registration" title="Back to registration — change the format, then start again. Registrants are kept."><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg><span class="swiss-toolbar-btn-label">Reopen</span></button>` : ""}
           ${swissArchiveView
             ? `<button type="button" id="swiss-archive-back" class="btn btn-reset btn-icon-sm" title="Back to Past tournaments">
                 <img src="assets/icons/exit-button.png" alt=""
@@ -7370,10 +7385,11 @@ function renderSwissRegisteringMarkup(state) {
   // Through the same helper as the running toolbar so the two can never drift,
   // though a tournament still taking registrations is by definition not
   // finished — this screen always says Reset (host) or Leave (co-host).
-  const exitB = swissExitButtonState(state, isHost || isSwissAdmin(), !!swissEditCode);
-  // Hosts AND co-hosts can both start the tournament, remove registrants,
+  const exitB = swissExitButtonState(state, isHost || isSwissAdmin() || isSwissHeadJudgeSubHost(), !!swissEditCode);
+  // Only the host (or a Head Judge sub-host) starts, removes registrants and
+  // arranges groups; plain sub-hosts can still edit the format chips,
   // edit the name, etc. The Reset / Leave behaviour still differs by
-  // role — only the original host wipes the room; co-hosts just
+  // role — only the host (or a Head Judge sub-host) wipes the room; others just
   // disconnect locally.
   const canEdit = !!swissCanEdit;
   const canRegisterSelf = !!swissCanEdit;
@@ -7406,7 +7422,7 @@ function renderSwissRegisteringMarkup(state) {
   const paidCount = registrants.filter(r => r.paid).length;
   // Registrant filter — deck-status options for host/co-hosts, plus Paid/Unpaid
   // for a Keeper who's in the room (they track fees).
-  const isKeeperHere = !!swissCanEdit && (typeof window.isKeeper === "function" && window.isKeeper());
+  const isKeeperHere = canMarkFeePaid();
   const regFilter = swissRegFilter;
 
   const modeLabel = tournamentFormatLabel(state.mode, state.pairing, false, state.topN);
@@ -7448,6 +7464,12 @@ function renderSwissRegisteringMarkup(state) {
     if (state.mode !== "swiss-only") {
       const cutN = (typeof state.topN === "number" && state.topN >= 2) ? state.topN : 8;
       const placings = Math.min(clampPlacementDepth(state.placementDepth), cutN);
+      // The knockout size gets its own chip too. Change Format only picks
+      // the type, so without this a Top 8 room could not become a Top 4 or
+      // Top 16 until the group stage had already started.
+      formatBits.push(canEdit
+        ? `<button type="button" class="swiss-reg-format-bit swiss-reg-format-editable" id="swiss-edit-topn" title="Tap to change how many players advance into the knockout">${cutN} to knockout</button>`
+        : `<span class="swiss-reg-format-bit">${cutN} to knockout</span>`);
       if (canEdit) {
         formatBits.push(`<button type="button" class="swiss-reg-format-bit swiss-reg-format-editable" id="swiss-edit-depth" title="Tap to change how many placings are decided">${placings} placings</button>`);
       } else {
@@ -7503,7 +7525,7 @@ function renderSwissRegisteringMarkup(state) {
     ? registrants.map((r, i) => {
         const isMyRow = myRegIdSet.has(r.id);
         const canEditRow = canEdit || isMyRow;
-        const removeBtn = canEdit
+        const removeBtn = swissHostPowers()
           ? `<button type="button" class="swiss-reg-remove" data-reg-id="${escapeHtml(r.id)}" title="Remove ${escapeHtml(r.name)}" aria-label="Remove ${escapeHtml(r.name)}">&times;</button>`
           : "";
         // Deck states from the registrant row's POV, in priority order:
@@ -7604,7 +7626,7 @@ function renderSwissRegisteringMarkup(state) {
   // bannedParts field isn't listed in the per-child rule set, so writes
   // fall to the parent rule (host only). The "Banned Parts" panel below
   // shows everyone (host / co-host / participants / viewers) what's banned.
-  const banPartsBtnHtml = swissIsHost
+  const banPartsBtnHtml = swissHostPowers()
     ? `<button type="button" id="swiss-reg-banned" class="swiss-reg-self">Banned Parts</button>`
     : "";
   // Banned-list display — only renders when there's at least one ban.
@@ -7646,13 +7668,11 @@ function renderSwissRegisteringMarkup(state) {
          <button type="button" role="tab" class="swiss-reg-tab${regTab === "groups" ? " is-active" : ""}" data-regtab="groups" aria-selected="${regTab === "groups"}">Groups${groupsArranged ? `<span class="swiss-reg-tab-check" title="Groups arranged">✓</span>` : ""}</button>
        </div>`
     : "";
-  const startBtnHtml = canEdit
+  const startBtnHtml = swissHostPowers()
     ? `<button type="button" id="swiss-reg-start" class="btn swiss-reg-start" ${enoughRegistrants ? "" : "disabled"}>
          ${enoughRegistrants ? "Start Tournament" : `Need ${minTotal - registrants.length} more`}
        </button>`
-    : (canRegisterSelf
-        ? ""
-        : `<div class="swiss-reg-waiting">Waiting for the host to start the tournament…</div>`);
+    : `<div class="swiss-reg-waiting">Waiting for the host to start the tournament…</div>`;
 
   return `
     <div class="swiss-toolbar">
@@ -7660,7 +7680,7 @@ function renderSwissRegisteringMarkup(state) {
         ${nameHtml}
         <div class="swiss-toolbar-actions">
           ${renderSwissShareButton()}
-          ${swissIsHost ? renderCoHostsButton() : ""}
+          ${swissHostPowers() ? renderCoHostsButton() : ""}
           ${renderSwissBrowseButton()}
           ${renderSwissHostLeaveButton(exitB)}
           <button type="button" id="swiss-clear" class="btn btn-reset btn-icon-sm${exitB.done ? " is-done" : ""}${exitB.label === "Reset" ? " is-destructive" : ""}" title="${exitB.title}">
@@ -7847,6 +7867,12 @@ function bindSwissRegisteringHandlers(view, state) {
       if (depth == null) return;
       updateRegisteringSetting({ placementDepth: clampPlacementDepth(depth) });
     }, state.placementDepth);
+  });
+  view.querySelector("#swiss-edit-topn")?.addEventListener("click", () => {
+    showTopNPickerPopup((n) => {
+      if (!(n >= 2)) return;
+      updateRegisteringSetting({ topN: n });
+    }, (typeof state.topN === "number" && state.topN >= 2) ? state.topN : 8);
   });
   view.querySelector("#swiss-edit-cap")?.addEventListener("click", () => {
     // Floor: can't cap below the minimum to run, nor below who's registered.
@@ -8950,6 +8976,7 @@ function showSelfRegisterPopup() {
 // across every category that can't appear in any registrant's deck. Locked
 // to the registering phase — once Start fires the list is final.
 function showBannedPartsPopup() {
+  if (!swissHostPowers()) return; // host / Head Judge sub-host only
   if (!swissEditCode) return;
   // Host-only. Co-hosts can't edit because the swissRooms/$code/.write rule
   // restricts unspecified children (bannedParts isn't in the per-child rule
@@ -9188,7 +9215,7 @@ var agRenderPending = false;
 var agManualOpen = false;
 
 function canArrangeGroups(state) {
-  return !!(swissCanEdit && state && isRegisteringPhase(state) && !isElimMode(state.mode));
+  return !!(swissHostPowers() && state && isRegisteringPhase(state) && !isElimMode(state.mode));
 }
 
 function arrangeGroupsWork(state) {
@@ -9982,6 +10009,7 @@ function removeRegistrant(id) {
 // from the registered names, copy registrants forward into the running
 // state, flip phase to "running", and remove the open-tournaments index.
 function startRegisteringTournament() {
+  if (!swissHostPowers()) return; // host / Head Judge sub-host only
   // Host and co-host can both start the tournament.
   if (!swissCanEdit) return;
   const state = loadSwiss();
@@ -12231,6 +12259,7 @@ function removeSwissParticipantRound1(name) {
 // and a player can't be unwound from it — group formats take the
 // no-reset path above. The host is warned that current matches are lost.
 function showRemoveParticipantsPopup() {
+  if (!swissHostPowers()) return; // host / Head Judge sub-host only
   if (!swissCanEdit) return;
   const state = loadSwiss();
   if (!canAddParticipant(state)) {
@@ -12361,6 +12390,7 @@ function moveParticipantBetweenGroups(name, fromGi, toGi) {
 
 // Host popup: pick a player and tap a target group letter to move them.
 function showMoveParticipantsPopup() {
+  if (!swissHostPowers()) return; // host / Head Judge sub-host only
   if (!swissCanEdit) return;
   let state = loadSwiss();
   if (!canReshuffleTournament(state) || !(state.groups && state.groups.length > 1)) {
@@ -12501,6 +12531,7 @@ function canReshuffleTournament(state) {
 // tournament metadata (registrants, mode, ranked, codes, banned parts, event
 // details, co-hosts) — only the draw changes.
 function reshuffleTournament() {
+  if (!swissHostPowers()) return; // host / Head Judge sub-host only
   const state = loadSwiss();
   if (!state || !canReshuffleTournament(state)) return;
   const participants = getParticipants(state);
@@ -12537,6 +12568,7 @@ function reshuffleTournament() {
 //     in, so we regenerate from scratch with the combined name list after a
 //     single confirm.
 function showBulkAddParticipantsPopup() {
+  if (!swissHostPowers()) return; // host / Head Judge sub-host only
   if (!swissCanEdit) return;
   const state = loadSwiss();
   if (!canAddParticipant(state)) {
@@ -14016,9 +14048,10 @@ window.addEventListener("userprofilechange", maybeRunBattleRoyaleSeasonRollover)
         <li><strong>Share</strong><span>Sends a link with the join code. Players open it and register
         with their deck.</span></li>
         <li><strong>Bulk Guests</strong><span>Add up to 50 names at once, one per line.</span></li>
-        <li><strong>Sub-hosts</strong><span>Invite co-hosts by username. They can score and add players —
-        only you can reset.</span></li>
-        <li><strong>Fees</strong><span>Invite a <strong>Keeper</strong> as co-host to tick who has paid.</span></li>
+        <li><strong>Sub-hosts</strong><span>Invite co-hosts by username. They score and judge
+        matches. Start, groups, event details, sub-hosts, adding, removing, reshuffle, move, reopen and
+        reset stay with you — or a <strong>Head Judge</strong> sub-host.</span></li>
+        <li><strong>Fees</strong><span>You can tick who has paid, or invite a <strong>Keeper</strong> as co-host to do it.</span></li>
         <li><strong>Banned parts</strong><span>Decks with a banned part can't register.</span></li>
       </ol>
       <p class="jm-note">Players: <strong>Leave</strong> steps out but keeps your spot.
@@ -14035,7 +14068,7 @@ window.addEventListener("userprofilechange", maybeRunBattleRoyaleSeasonRollover)
         scoreboard. The <strong>✓</strong> only appears once a score is entered.</span></li>
         <li><strong>Live camera</strong><span>Turn on Live to film the match. Tap the preview for full
         screen, and use <strong>Replay</strong> to check a disputed finish.</span></li>
-        <li><strong>Assign a judge</strong> (Head Judge)<span>Tap the chip under a match to give it to a
+        <li><strong>Assign a judge</strong> (host)<span>Tap the chip under a match to give it to a
         co-host.</span></li>
       </ol>
       <p class="jm-note"><strong>Calling Monitor</strong> shows the live match and what's next on a second

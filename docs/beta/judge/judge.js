@@ -247,15 +247,15 @@
       why: "Before anybody touches a button. That is why the exit button turns into Leave rather than Reset.",
     },
     {
-      q: "A player closed their tab mid-tournament. How do they get back to their matches?",
+      q: "A sub-host without the Head Judge tag wants to reshuffle the draw. What happens?",
       o: [
-        "They cannot \u2014 registration has closed",
-        "The host must re-add them by hand",
-        "They open the tournament again and rejoin",
-        "They must register a second time",
+        "They can \u2014 any sub-host can",
+        "They can't \u2014 only the host, or a Head Judge sub-host",
+        "They can, once the host approves it",
+        "Only a Keeper can reshuffle",
       ],
-      a: 2,
-      why: "Registration closing shuts the door on new players, not on the ones already in it.",
+      a: 1,
+      why: "Start, groups, event details, sub-hosts, add, remove, reshuffle, move, reopen and reset belong to the host \u2014 and to a Head Judge sub-host. Other sub-hosts score.",
     },
     {
       q: "You put a co-host on a match. What can they do until it is scored?",
@@ -1092,10 +1092,10 @@
     const status = myApp && myApp.status;
     const role = (myApp && myApp.role) || JUDGE_TAG;
     if (holds(HEAD_TAG)) {
-      return roleCard("Head Judge", "is-head", "Top rank. Approve new judges, assign co-hosts to matches, and do everything a Judge can.");
+      return roleCard("Head Judge", "is-head", "Top rank. Approve new judges, and run any tournament you co-host with the host's full controls \u2014 start, groups, sub-hosts, reshuffle, reset.");
     }
     if (amJudge()) {
-      return roleCard("Judge", "", "Create tournaments, co-host, and oversee Battle Royale battles. Pass the exam below to become Head Judge.");
+      return roleCard("Judge", "", "Create and host tournaments (assigning judges included), co-host, and oversee Battle Royale battles. Pass the exam below to become Head Judge.");
     }
     if (holds(GUEST_TAG)) {
       return roleCard("Guest Judge", "is-guest", "Co-host and oversee Battle Royale battles. Send your Judge Certification below to become a full Judge.");
@@ -1130,7 +1130,8 @@
       ["Co-host &amp; score matches", Y, Y, Y],
       ["Oversee Battle Royale", Y, Y, Y],
       ["Create tournaments", N, Y, Y],
-      ["Assign judges to matches", N, N, Y],
+      ["Host: assign judges, start, groups", N, Y, Y],
+      ["Host controls as a sub-host", N, N, Y],
       ["Approve new judges", N, N, Y],
     ];
     const mine = holds(HEAD_TAG) ? 3 : amJudge() ? 2 : holds(GUEST_TAG) ? 1 : 0;

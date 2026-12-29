@@ -4,7 +4,7 @@
       ".read": "auth != null && (root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer')",
       "$code": {
         ".read": true,
-        ".write": "auth != null && (!data.exists() || data.child('hostUid').val() === auth.uid || (!newData.exists() && (root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer')))",
+        ".write": "auth != null && (!data.exists() || data.child('hostUid').val() === auth.uid || (data.child('coHostUids').child(auth.uid).val() === true && root.child('users').child(auth.uid).child('tags').child('Head Judge').val() === true) || (!newData.exists() && (root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer')))",
 
         "hostUid": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 128 && (data.exists() ? newData.val() === data.val() : newData.val() === auth.uid)"
@@ -85,7 +85,7 @@
           ".write": "auth != null && (root.child('swissRooms').child($code).child('hostUid').val() === auth.uid || root.child('swissRooms').child($code).child('coHostUids').child(auth.uid).val() === true)"
         },
         "subHosts": {
-          ".write": "auth != null && root.child('swissRooms').child($code).child('hostUid').val() === auth.uid",
+          ".write": "auth != null && (root.child('swissRooms').child($code).child('hostUid').val() === auth.uid || (root.child('swissRooms').child($code).child('coHostUids').child(auth.uid).val() === true && root.child('users').child(auth.uid).child('tags').child('Head Judge').val() === true))",
           "$key": { ".validate": "newData.isString() && newData.val().length <= 30" }
         },
         "awarded": {
@@ -111,7 +111,7 @@
         },
 
         "bannedParts": {
-          ".write": "auth != null && root.child('swissRooms').child($code).child('hostUid').val() === auth.uid",
+          ".write": "auth != null && (root.child('swissRooms').child($code).child('hostUid').val() === auth.uid || (root.child('swissRooms').child($code).child('coHostUids').child(auth.uid).val() === true && root.child('users').child(auth.uid).child('tags').child('Head Judge').val() === true))",
           "blade":       { "$idx": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60" } },
           "lockChip":    { "$idx": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" } },
           "mainBlade":   { "$idx": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60" } },

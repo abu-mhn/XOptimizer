@@ -28283,3 +28283,16 @@ body.valkyrie-mode .swiss-assign-chip.is-set { color: #1b2a52; }
 .sb-swapmode-cancel { width: 100%; padding: 10px 18px; border-radius: 10px; }
 .sb-swapmode-sub { color: #8b949e; opacity: 1; }
 :is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .sb-swapmode-sub { color: #57606a; }
+
+/* Create Tournament / Tournament Details: still scrollable, no visible bar. */
+#tournament-planner, #tournament-planner *,
+#planner-details-popup, #planner-details-popup * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+#tournament-planner ::-webkit-scrollbar, #tournament-planner::-webkit-scrollbar,
+#planner-details-popup ::-webkit-scrollbar, #planner-details-popup::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
