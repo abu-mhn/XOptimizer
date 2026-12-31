@@ -6937,6 +6937,7 @@ function renderSwiss() {
             return `<button type="button" id="swiss-live-watch" class="btn btn-icon-sm swiss-live-btn${liveN ? " has-live" : ""}" aria-label="Watch live matches" title="Watch a live match"><span class="swiss-live-dot" aria-hidden="true"></span><span class="swiss-toolbar-btn-label">Live${liveN ? ` · ${liveN}` : ""}</span></button>`;
           })()}
           ${state.matches && Object.keys(state.matches).length ? `<button type="button" id="swiss-score-log" class="btn btn-icon-sm" aria-label="Score log" title="Who saved each score, and when"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 2.05 4.95l-1.42 1.42A9 9 0 1 0 13 3zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg><span class="swiss-toolbar-btn-label">Log</span></button>` : ""}
+          ${renderTournamentReportButton(state)}
           ${swissHostPowers() && !tournamentComplete && !swissArchiveView ? `<button type="button" id="swiss-event-details" class="btn btn-icon-sm" aria-label="Edit event details" title="Date, time, stadium and rule — what Share sends"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-2 .9-2 2v14a2 2 0 002 2h14c1.1 0 2-.9 2-2V6a2 2 0 00-2-2zm0 16H5V10h14v10zM5 8V6h14v2H5z"/></svg><span class="swiss-toolbar-btn-label">Details</span></button>` : ""}
           ${canEdit && !tournamentComplete && state.matches && Object.keys(state.matches).length ? `<button type="button" id="swiss-monitor" class="btn btn-icon-sm swiss-monitor-btn" aria-label="Open calling monitor" title="Open the calling monitor on a second screen / projector"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M20 3H4c-1.1 0-2 .9-2 2v11c0 1.1.9 2 2 2h6l-2 3v1h8v-1l-2-3h6c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 13H4V5h16v11z"/></svg><span class="swiss-toolbar-btn-label">Monitor</span></button>` : ""}
           ${swissHostPowers() && !tournamentComplete ? renderCoHostsButton() : ""}
@@ -7056,6 +7057,7 @@ function renderSwiss() {
   view.querySelector("#swiss-monitor")?.addEventListener("click", openCallingMonitor);
   view.querySelector("#swiss-live-watch")?.addEventListener("click", () => openLiveWatch(null));
   view.querySelector("#swiss-score-log")?.addEventListener("click", openScoreLog);
+  view.querySelector("#swiss-report")?.addEventListener("click", showTournamentReportPopup);
   refreshScoreLog();
   view.querySelector("#swiss-edit-name")?.addEventListener("click", showEditTournamentNamePopup);
   bindSwissShareButton(view);
@@ -7199,6 +7201,213 @@ function swissRegSubmeta(minTotal, paidCount) {
 // Names stay tappable here for the same reason they are on the registration
 // screen: the Keeper is usually marking someone paid at the moment they
 // notice them in the list.
+// ===== Tournament report =====
+//
+// Six figures the organiser is asked for after (or during) an event: how many
+// played, who paid, which unpaid entries are judges playing free, how many
+// people ran it, who still owes, and who won. Copy gives a plain-text report
+// for WhatsApp; on a desktop it also downloads as a CSV that opens in Excel.
+// Same audience as the Fees panel: the host, a Head Judge sub-host, a Keeper.
+function tournamentReportStaff(state, extraCoHosts) {
+  const seen = new Set();
+  const staff = [];
+  const add = (name, role) => {
+    const k = subHostKey(name || "");
+    if (!k || seen.has(k)) return;
+    seen.add(k);
+    staff.push({ name, role });
+  };
+  let host = (state && state.hostName) || "";
+  if (!host && state && state.hostUid) host = swissHostNameCache[state.hostUid] || "";
+  if (!host && swissIsHost) {
+    const prof = (typeof getUserProfile === "function") ? getUserProfile() : null;
+    host = (prof && prof.username) || "";
+  }
+  add(host, "Host");
+  // A Past tournament has only what was archived; the live room's list
+  // would belong to some other event.
+  const subs = swissArchiveView
+    ? Object.assign({}, (state && state.subHosts) || {})
+    : Object.assign({}, (state && state.subHosts) || {}, swissSubHosts || {});
+  Object.keys(subs).forEach(k => add(subs[k], "Sub-host"));
+  // Co-hosts: anyone who saved a score, plus those credited in judgeStats.
+  const log = (state && state.scoreLog) || {};
+  Object.keys(log).forEach(k => { const by = log[k] && log[k].by; if (by && by !== "Unknown") add(by, "Co-host"); });
+  (extraCoHosts || []).forEach(n => add(n, "Co-host"));
+  return staff;
+}
+
+function buildTournamentReport(state, extraCoHosts) {
+  const regs = listRegistrants(state).slice().sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  const staff = tournamentReportStaff(state, extraCoHosts);
+  const staffKeys = new Set(staff.map(s => subHostKey(s.name)));
+  const isJudge = r => staffKeys.has(subHostKey(r.name || ""));
+  const paid = regs.filter(r => r.paid);
+  const unpaidJudges = regs.filter(r => !r.paid && isJudge(r));
+  const unpaidAction = regs.filter(r => !r.paid && !isJudge(r));
+  let winners = [];
+  if (state.mode === "swiss-only") {
+    const st = (state.groups && computeCombinedSwissStandings(state)) || [];
+    const done = isTournamentComplete(state);
+    if (done) winners = st.slice(0, 3).map((s, i) => ({ place: i + 1, name: s.name }));
+  } else {
+    winners = computeTournamentPlacements(state).slice().sort((a, b) => a.place - b.place);
+  }
+  return {
+    name: (state.tournamentName || "").trim() || "Tournament",
+    date: (state.eventDetails && state.eventDetails.date) || "",
+    total: regs.length,
+    paid: paid.length,
+    unpaidJudges, staff, unpaidAction, winners
+  };
+}
+
+function tournamentReportText(r) {
+  const L = [];
+  L.push("*" + r.name + "*" + (r.date ? " (" + r.date + ")" : ""));
+  L.push("");
+  L.push("1. Total participants: " + r.total);
+  L.push("2. Paid participants: " + r.paid);
+  L.push("3. Unpaid - judges: " + r.unpaidJudges.length + (r.unpaidJudges.length ? " (" + r.unpaidJudges.map(x => x.name).join(", ") + ")" : ""));
+  L.push("4. Manpower: " + r.staff.length);
+  r.staff.forEach(s => L.push("   - " + s.name + " (" + s.role.toLowerCase() + ")"));
+  L.push("5. Unpaid - for action: " + r.unpaidAction.length);
+  r.unpaidAction.forEach(x => L.push("   - " + x.name));
+  L.push("6. Winners:" + (r.winners.length ? "" : " not decided yet"));
+  r.winners.forEach(w => L.push("   " + placementLabel(w.place) + " " + (w.name || "-")));
+  return L.join("\n");
+}
+
+function tournamentReportCsv(r) {
+  const q = v => {
+    const s = String(v == null ? "" : v);
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  const rows = [
+    ["Tournament", r.name], ["Date", r.date], [],
+    ["Summary", "Count"],
+    ["Total participants", r.total],
+    ["Paid participants", r.paid],
+    ["Unpaid - judges", r.unpaidJudges.length],
+    ["Manpower", r.staff.length],
+    ["Unpaid - for action", r.unpaidAction.length], [],
+    ["Unpaid - for action"], ...r.unpaidAction.map(x => [x.name]), [],
+    ["Unpaid - judges"], ...r.unpaidJudges.map(x => [x.name]), [],
+    ["Manpower", "Role"], ...r.staff.map(s => [s.name, s.role]), [],
+    ["Place", "Winner"], ...r.winners.map(w => [placementLabel(w.place), w.name || ""])
+  ];
+  return "\ufeff" + rows.map(row => row.map(q).join(",")).join("\r\n");
+}
+
+function tournamentReportIsDesktop() {
+  return !!(window.matchMedia && window.matchMedia("(pointer: fine)").matches && window.innerWidth >= 900);
+}
+
+// Who may open the report. Live: the Fees audience. Past: that tournament's
+// host, a Head Judge or a Developer — nobody is in a room any more.
+function canSeeTournamentReport(state) {
+  if (!swissArchiveView) return canMarkFeePaid();
+  const me = (typeof getCurrentUser === "function" && getCurrentUser()) ? getCurrentUser().uid : null;
+  if (me && state && state.hostUid === me) return true;
+  if (typeof window.isHeadJudge === "function" && window.isHeadJudge()) return true;
+  return typeof window.isDeveloper === "function" && !!window.isDeveloper();
+}
+
+function showTournamentReportPopup() {
+  const state = loadSwiss();
+  if (!canSeeTournamentReport(state)) return;
+  let r = buildTournamentReport(state);
+  document.getElementById("tournament-report-popup")?.remove();
+  const overlay = document.createElement("div");
+  overlay.id = "tournament-report-popup";
+  overlay.className = "popup-overlay";
+  const roleOrder = { "Host": 0, "Sub-host": 1, "Co-host": 2 };
+  const chips = (list, cls) => list.length
+    ? `<div class="trep-chips">${list.map(x => `<span class="trep-chip${cls ? " " + cls : ""}">${escapeHtml(x.name || "-")}</span>`).join("")}</div>`
+    : `<p class="trep-none">None</p>`;
+  const paint = () => {
+    const pct = r.total ? Math.round(r.paid / r.total * 100) : 0;
+    const staff = r.staff.slice().sort((a, b) => (roleOrder[a.role] - roleOrder[b.role]) || a.name.localeCompare(b.name));
+    const medal = p => p <= 3 ? ` is-p${p}` : "";
+    overlay.innerHTML = `
+    <div class="popup-card trep-card" role="dialog" aria-modal="true" aria-labelledby="trep-title">
+      <div class="trep-head">
+        <div>
+          <h2 class="trep-title" id="trep-title">Report</h2>
+          <p class="trep-sub">${escapeHtml(r.name)}${r.date ? " \u00b7 " + escapeHtml(r.date) : ""}</p>
+        </div>
+        <button type="button" class="trep-x" id="trep-x" aria-label="Close">&times;</button>
+      </div>
+      <div class="trep-hero">
+        <div class="trep-hero-top">
+          <div><b>${r.total}</b><span>participants</span></div>
+          <div class="trep-hero-paid"><b>${r.paid}</b><span>paid \u00b7 ${pct}%</span></div>
+        </div>
+        <div class="trep-bar"><i style="width:${pct}%"></i></div>
+      </div>
+      <div class="trep-grid">
+        <div class="trep-stat${r.unpaidAction.length ? " is-warn" : " is-ok"}"><b>${r.unpaidAction.length}</b><span>Unpaid \u2014 action</span></div>
+        <div class="trep-stat"><b>${r.unpaidJudges.length}</b><span>Unpaid judges</span></div>
+        <div class="trep-stat"><b>${r.staff.length}</b><span>Manpower</span></div>
+      </div>
+      <section class="trep-sec${r.unpaidAction.length ? " is-warn" : ""}"><h3>Unpaid \u2014 for action <em>${r.unpaidAction.length}</em></h3>${chips(r.unpaidAction, "is-warn")}</section>
+      <section class="trep-sec"><h3>Unpaid judges <em>${r.unpaidJudges.length}</em></h3>${chips(r.unpaidJudges)}</section>
+      <section class="trep-sec"><h3>Manpower <em>${r.staff.length}</em></h3>${staff.length
+        ? `<ul class="trep-staff">${staff.map(s => `<li><span>${escapeHtml(s.name)}</span><small class="trep-role is-${s.role === "Host" ? "host" : s.role === "Sub-host" ? "sub" : "co"}">${s.role}</small></li>`).join("")}</ul>`
+        : `<p class="trep-none">None</p>`}</section>
+      <section class="trep-sec"><h3>Winners</h3>${r.winners.length
+        ? `<ol class="trep-winners">${r.winners.map(w => `<li class="${medal(w.place).trim()}"><span class="trep-place">${placementLabel(w.place)}</span><span class="trep-wname">${escapeHtml(w.name || "-")}</span></li>`).join("")}</ol>`
+        : `<p class="trep-none">Not decided yet</p>`}</section>
+      <div class="trep-actions">
+        <button type="button" class="btn trep-btn is-primary" id="trep-copy">Copy report</button>
+        ${tournamentReportIsDesktop() ? `<button type="button" class="btn trep-btn" id="trep-xls">Download Excel</button>` : ""}
+      </div>
+    </div>`;
+    overlay.querySelector("#trep-x").onclick = close;
+    const copyBtn = overlay.querySelector("#trep-copy");
+    copyBtn.onclick = () => {
+      copyTextToClipboard(tournamentReportText(r)).then(ok => {
+        copyBtn.textContent = ok === false ? "Couldn't copy" : "Copied \u2713";
+        setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = "Copy report"; }, 1800);
+      });
+    };
+    overlay.querySelector("#trep-xls")?.addEventListener("click", () => {
+      const blob = new Blob([tournamentReportCsv(r)], { type: "text/csv;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = (r.name.replace(/[^\w\- ]+/g, "").trim() || "tournament") + " report.csv";
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    });
+  };
+  const close = () => overlay.remove();
+  overlay.addEventListener("click", e => { if (e.target === overlay) close(); });
+  paint();
+  document.body.appendChild(overlay);
+  // Co-hosts who actually opened the room are credited in judgeStats when the
+  // event finishes; fetched once and folded into Manpower.
+  const code = swissArchiveView ? state.archiveCode : swissEditCode;
+  const db = (typeof initFirebase === "function") ? initFirebase() : null;
+  if (code && db) {
+    db.ref("judgeStats").once("value").then(snap => {
+      const extra = [];
+      snap.forEach(u => {
+        const e = u.child(code).val();
+        if (e && e.role === "cohost" && e.name) extra.push(e.name);
+      });
+      if (!extra.length || !overlay.isConnected) return;
+      r = buildTournamentReport(state, extra);
+      paint();
+    }).catch(() => {});
+  }
+}
+
+function renderTournamentReportButton(state) {
+  if (!canSeeTournamentReport(state) || !listRegistrants(state).length) return "";
+  return `<button type="button" id="swiss-report" class="btn btn-icon-sm" aria-label="Report" title="Participants, fees, manpower and winners"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:15px;height:15px;flex:0 0 auto;"><path d="M19 3h-4.18C14.4 1.84 13.3 1 12 1s-2.4.84-2.82 2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zM7 17v-2h7v2H7zm0-4v-2h10v2H7zm0-4V7h10v2H7z"/></svg><span class="swiss-toolbar-btn-label">Report</span></button>`;
+}
+
 function renderUnpaidPanel(state) {
   if (!canMarkFeePaid()) return "";
   const registrants = listRegistrants(state);
@@ -7681,6 +7890,7 @@ function renderSwissRegisteringMarkup(state) {
         <div class="swiss-toolbar-actions">
           ${renderSwissShareButton()}
           ${swissHostPowers() ? renderCoHostsButton() : ""}
+          ${renderTournamentReportButton(state)}
           ${renderSwissBrowseButton()}
           ${renderSwissHostLeaveButton(exitB)}
           <button type="button" id="swiss-clear" class="btn btn-reset btn-icon-sm${exitB.done ? " is-done" : ""}${exitB.label === "Reset" ? " is-destructive" : ""}" title="${exitB.title}">
@@ -7814,6 +8024,7 @@ function applySwissRegFilters(view) {
 function bindSwissRegisteringHandlers(view, state) {
   view.querySelector("#swiss-edit-name")?.addEventListener("click", showEditTournamentNamePopup);
   view.querySelector("#swiss-cohosts")?.addEventListener("click", showCoHostsPopup);
+  view.querySelector("#swiss-report")?.addEventListener("click", showTournamentReportPopup);
   view.querySelector("#swiss-reg-sort-field")?.addEventListener("click", () => {
     const s = getSwissRegSort();
     const desc = s.indexOf("desc") >= 0;
@@ -15052,6 +15263,8 @@ function publishPastTournament(editCode, state) {
     archivedAt: new Date().toISOString(),
     endedAt: state.endedAt || null,
     eventDetails: state.eventDetails || null,
+    // Sub-host names, so the Past report can count the manpower.
+    subHosts: (swissSubHosts && Object.keys(swissSubHosts).length) ? swissSubHosts : null,
     // The score log goes along so a finished tournament can still be audited.
     // Account ids stay behind — the archive is public; names are enough here.
     scoreLog: state.scoreLog ? Object.fromEntries(Object.entries(state.scoreLog)
@@ -15366,7 +15579,13 @@ function openArchivedTournament(snap) {
     hostUid: snap.hostUid || null,
     createdAt: snap.createdAt || "",
     endedAt: snap.endedAt || null,
-    eventDetails: snap.eventDetails || null
+    eventDetails: snap.eventDetails || null,
+    // The Log button reads these: without them a Past tournament's log was
+    // always empty, though the archive carries it.
+    scoreLog: snap.scoreLog || null,
+    hostName: snap.hostName || "",
+    subHosts: snap.subHosts || null,
+    archiveCode: snap.editCode || ""
   };
   // Keep the archive in memory (loadSwiss serves it while swissArchiveView is
   // on) — NOT in localStorage, so navigating to another page and back doesn't

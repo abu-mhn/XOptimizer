@@ -107,8 +107,8 @@ const DATA = {
     { atk: 75, def: 15, sta: 10, weight: 43.0, spindirection: "L", name: "Luster Dragoon", codename: "LUSTERDRAGOON" },
     { atk: 38, def: 35, sta: 27, weight: 40.0, spindirection: "R", name: "Sieg Superion", codename: "SIEGSUPERION" },
     { atk: 36, def: 58, sta: 36, weight: 41.0, spindirection: "R", name: "Bison Valor", codename: "BISONVALOR", expandCx: true },
-    { atk: 25, def: 80, sta: 25, weight: 0, spindirection: "R", name: "Vanish Lucifer", codename: "VANISHLUCIFER", expandCx: true },
-    { atk: 15, def: 35, sta: 50, weight: 0, spindirection: "R", name: "Horus Shatter", codename: "HORUSSHATTER" },
+    { atk: 25, def: 80, sta: 25, weight: 45.2, spindirection: "R", name: "Vanish Lucifer", codename: "VANISHLUCIFER", expandCx: true },
+    { atk: 15, def: 35, sta: 50, weight: 32.9, spindirection: "R", name: "Horus Shatter", codename: "HORUSSHATTER" },
   ],
 
   lockChips: [

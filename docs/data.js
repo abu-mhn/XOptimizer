@@ -1,9 +1,18 @@
 const DATA = {
   blades: [
-    { atk: 55, def: 25, sta: 20, weight: 34.6, spindirection: "R", name: "Dran Sword", codename: "DRANSWORD", },
+    { atk: 55, def: 25, sta: 20, weight: 34.6, spindirection: "R", name: "Dran Sword", codename: "DRANSWORD", currentVer: 0, versions: [
+      { verName: "V1", atk: 55, def: 25, sta: 20, weight: 34.6, spindirection: "R" },
+      { verName: "V2", atk: 60, def: 27, sta: 23, weight: 35.1, spindirection: "R" },
+    ]},
     { atk: 30, def: 35, sta: 35, weight: 33.0, spindirection: "R", name: "Hells Scythe", codename: "HELLSSCYTHE" },
-    { atk: 15, def: 30, sta: 55, weight: 31.8, spindirection: "R", name: "Wizard Arrow", codename: "WIZARDARROW" },
-    { atk: 20, def: 55, sta: 25, weight: 32.4, spindirection: "R", name: "Knight Shield", codename: "KNIGHTSHIELD" },
+    { atk: 15, def: 30, sta: 55, weight: 31.8, spindirection: "R", name: "Wizard Arrow", codename: "WIZARDARROW", currentVer: 0, versions: [
+      { verName: "V1", atk: 15, def: 30, sta: 55, weight: 31.8, spindirection: "R" },
+      { verName: "V2", atk: 17, def: 33, sta: 60, weight: 31.8, spindirection: "R" },
+    ]}, 
+    { atk: 20, def: 55, sta: 25, weight: 32.4, spindirection: "R", name: "Knight Shield", codename: "KNIGHTSHIELD", currentVer: 0, versions: [
+      { verName: "V1", atk: 20, def: 55, sta: 25, weight: 32.4, spindirection: "R" },
+      { verName: "V2", atk: 22, def: 60, sta: 28, weight: 34.8, spindirection: "R" },
+    ]},
     { atk: 35, def: 30, sta: 35, weight: 27.7, spindirection: "R", name: "Dranzer Spiral", codename: "DRANZERSPIRAL" },
     { atk: 25, def: 60, sta: 15, weight: 32.9, spindirection: "R", name: "Knight Lance", codename: "KNIGHTLANCE" },
     { atk: 60, def: 25, sta: 15, weight: 34.5, spindirection: "R", name: "Shark Edge", codename: "SHARKEDGE" },
@@ -97,7 +106,9 @@ const DATA = {
     { atk: 60, def: 27, sta: 13, weight: 35.7, spindirection: "R", name: "Optimus Primal", codename: "OPTIMUSPRIMAL" },
     { atk: 75, def: 15, sta: 10, weight: 43.0, spindirection: "L", name: "Luster Dragoon", codename: "LUSTERDRAGOON" },
     { atk: 38, def: 35, sta: 27, weight: 40.0, spindirection: "R", name: "Sieg Superion", codename: "SIEGSUPERION" },
-    { atk: 36, def: 58, sta: 36, weight: 41.0, spindirection: "R", name: "Bison Valor", codename: "BISONVALOR", expandCx: true }
+    { atk: 36, def: 58, sta: 36, weight: 41.0, spindirection: "R", name: "Bison Valor", codename: "BISONVALOR", expandCx: true },
+    { atk: 25, def: 80, sta: 25, weight: 45.2, spindirection: "R", name: "Vanish Lucifer", codename: "VANISHLUCIFER", expandCx: true },
+    { atk: 15, def: 35, sta: 50, weight: 32.9, spindirection: "R", name: "Horus Shatter", codename: "HORUSSHATTER" },
   ],
 
   lockChips: [
@@ -290,6 +301,7 @@ const DATA = {
     { atk: 10, def: 15, sta: 45, dash: 30, burstRes: 30, weight: 2.0, name: "Gear Ball", codename: "GB" },
     { atk: 30, def: 15, sta: 30, dash: 25, burstRes: 80, weight: 2.2, name: "Low Point", codename: "LP" },
     { atk: 40, def: 22, sta: 18, dash: 20, burstRes: 80, weight: 3.3, name: "Metal Taper", codename: "MT" },
+    { atk: 5, def: 30, sta: 55, dash: 10, burstRes: 30, weight: 0, name: "Metal Orb", codename: "MO" },
   ],
 
   ratchetBits: [

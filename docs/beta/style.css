@@ -28296,3 +28296,102 @@ body.valkyrie-mode .swiss-assign-chip.is-set { color: #1b2a52; }
     width: 0;
     height: 0;
 }
+
+/* ===== Tournament report ===== */
+.trep-card {
+    --trep-accent: var(--theme-accent, #1f8fcf);
+    max-width: min(460px, 100%);
+    max-height: 90vh;
+    overflow-y: auto;
+    scrollbar-width: none;
+    text-align: left;
+    padding: 18px;
+}
+.trep-card::-webkit-scrollbar { display: none; }
+body.valkyrie-mode .trep-card { --trep-accent: #1f8fcf; }
+body.dark-mode .trep-card { --trep-accent: #7ed957; }
+.trep-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.trep-title { margin: 0; font-size: 1.2rem; font-weight: 800; }
+.trep-sub { margin: 2px 0 0; font-size: 0.82rem; opacity: 0.65; }
+.trep-x {
+    flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%;
+    border: 1px solid rgba(128, 128, 128, 0.3); background: transparent; color: inherit;
+    font-size: 1.2rem; line-height: 1; cursor: pointer;
+}
+.trep-hero {
+    padding: 14px; border-radius: 16px; margin-bottom: 10px;
+    background: color-mix(in srgb, var(--trep-accent) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--trep-accent) 28%, transparent);
+}
+.trep-hero-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; }
+.trep-hero-top b { display: block; font-size: 2rem; font-weight: 800; line-height: 1; }
+.trep-hero-top span { font-size: 0.75rem; font-weight: 700; opacity: 0.7; }
+.trep-hero-paid { text-align: right; }
+.trep-hero-paid b { color: #2ea043; }
+.trep-bar { height: 8px; margin-top: 10px; border-radius: 99px; background: rgba(128, 128, 128, 0.2); overflow: hidden; }
+.trep-bar i { display: block; height: 100%; border-radius: inherit; background: #2ea043; }
+.trep-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 6px; }
+.trep-stat {
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    padding: 10px 4px; border-radius: 14px;
+    border: 1px solid rgba(128, 128, 128, 0.25);
+    background: color-mix(in srgb, currentColor 3%, transparent);
+}
+.trep-stat b { font-size: 1.35rem; line-height: 1.1; }
+.trep-stat span { font-size: 0.68rem; font-weight: 700; opacity: 0.7; text-align: center; line-height: 1.2; }
+.trep-stat.is-ok b { color: #2ea043; }
+.trep-stat.is-warn { border-color: rgba(229, 83, 75, 0.5); background: rgba(229, 83, 75, 0.07); }
+.trep-stat.is-warn b { color: #e5534b; }
+.trep-sec {
+    margin-top: 10px; padding: 12px; border-radius: 14px;
+    border: 1px solid rgba(128, 128, 128, 0.2);
+    background: color-mix(in srgb, currentColor 2%, transparent);
+}
+.trep-sec.is-warn { border-color: rgba(229, 83, 75, 0.4); }
+.trep-sec h3 {
+    display: flex; align-items: center; gap: 6px;
+    margin: 0 0 8px; font-size: 0.74rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; opacity: 0.8;
+}
+.trep-sec h3 em {
+    font-style: normal; font-size: 0.7rem; padding: 1px 7px; border-radius: 99px;
+    background: rgba(128, 128, 128, 0.18); letter-spacing: 0;
+}
+.trep-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.trep-chip {
+    padding: 4px 10px; border-radius: 99px; font-size: 0.8rem; font-weight: 600;
+    border: 1px solid rgba(128, 128, 128, 0.28);
+}
+.trep-chip.is-warn { border-color: rgba(229, 83, 75, 0.5); color: #e5534b; background: rgba(229, 83, 75, 0.07); }
+.trep-none { margin: 0; font-size: 0.82rem; opacity: 0.55; }
+.trep-staff { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.trep-staff li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.88rem; font-weight: 600; }
+.trep-staff li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trep-role { flex: 0 0 auto; padding: 2px 8px; border-radius: 99px; font-size: 0.68rem; font-weight: 800; }
+.trep-role.is-host { background: var(--trep-accent); color: #fff; }
+body.dark-mode .trep-role.is-host { color: #0b1a05; }
+.trep-role.is-sub { background: color-mix(in srgb, var(--trep-accent) 16%, transparent); color: inherit; }
+.trep-role.is-co { background: rgba(137, 87, 229, 0.16); color: inherit; }
+.trep-winners { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.trep-winners li {
+    display: flex; align-items: center; gap: 8px; min-width: 0;
+    padding: 7px 10px; border-radius: 10px; font-size: 0.86rem;
+    background: rgba(128, 128, 128, 0.08);
+}
+.trep-winners li.is-p1 { grid-column: 1 / -1; background: rgba(245, 196, 0, 0.18); font-weight: 800; }
+.trep-winners li.is-p2 { background: rgba(160, 170, 185, 0.2); }
+.trep-winners li.is-p3 { background: rgba(205, 127, 50, 0.18); }
+.trep-place { flex: 0 0 auto; min-width: 30px; font-weight: 800; font-size: 0.78rem; opacity: 0.8; }
+.trep-wname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trep-actions { display: flex; gap: 8px; margin-top: 14px; }
+.trep-actions .trep-btn { flex: 1 1 0; margin: 0; }
+.trep-actions .trep-btn.is-primary { background: var(--trep-accent); border-color: var(--trep-accent); color: #fff; }
+body.dark-mode .trep-actions .trep-btn.is-primary { color: #0b1a05; }
+
+/* Score log: still scrollable, no visible bar. */
+.score-log, .score-log * { scrollbar-width: none; -ms-overflow-style: none; }
+.score-log::-webkit-scrollbar, .score-log ::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* My recap: opponent name was near-white on light themes. */
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .my-recap-vs { color: #1f2328; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) :is(.my-recap-score, .my-recap-where, .my-recap-deck-label) { color: #57606a; }
+body.valkyrie-mode .my-recap-vs { color: #1b2a52; }
