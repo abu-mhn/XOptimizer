@@ -28395,3 +28395,25 @@ body.dark-mode .trep-actions .trep-btn.is-primary { color: #0b1a05; }
 :is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .my-recap-vs { color: #1f2328; }
 :is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) :is(.my-recap-score, .my-recap-where, .my-recap-deck-label) { color: #57606a; }
 body.valkyrie-mode .my-recap-vs { color: #1b2a52; }
+
+/* Profile popup on light themes: the card was always dark, the name navy. */
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .profile-view-dropdown {
+    background: #ffffff;
+    border-color: rgba(31, 35, 40, 0.15);
+    color: #1f2328;
+    box-shadow: 0 12px 32px rgba(27, 42, 82, 0.18);
+}
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .profile-view-banner { background: #eef2f8; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .profile-view-photo { border-color: #ffffff; background-color: #e3e8f0; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .profile-view-name { color: #1f2328; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .profile-view-bio { color: #57606a; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .profile-view-winrate { color: #1f2328; }
+:is(body.light-mode, body.love-mode, body.forest-mode, body.tropical-mode) .profile-view-add-friend:disabled {
+    background: #f1f4f8;
+    color: #57606a;
+    border-color: rgba(31, 35, 40, 0.15);
+}
+body.valkyrie-mode .profile-view-dropdown { border-color: #c9d4e4; }
+body.valkyrie-mode :is(.profile-view-name, .profile-view-winrate) { color: #1b2a52; }
+body.valkyrie-mode .profile-view-bio { color: #4a5a80; }
+body.valkyrie-mode .profile-view-add-friend:not(:disabled) { background: #1f8fcf; }

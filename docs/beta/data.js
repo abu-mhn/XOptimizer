@@ -301,7 +301,7 @@ const DATA = {
     { atk: 10, def: 15, sta: 45, dash: 30, burstRes: 30, weight: 2.0, name: "Gear Ball", codename: "GB" },
     { atk: 30, def: 15, sta: 30, dash: 25, burstRes: 80, weight: 2.2, name: "Low Point", codename: "LP" },
     { atk: 40, def: 22, sta: 18, dash: 20, burstRes: 80, weight: 3.3, name: "Metal Taper", codename: "MT" },
-    { atk: 5, def: 30, sta: 55, dash: 10, burstRes: 30, weight: 0, name: "Metal Orb", codename: "MO" },
+    { atk: 5, def: 30, sta: 55, dash: 10, burstRes: 30, weight: 3.0, name: "Metal Orb", codename: "MO" },
   ],
 
   ratchetBits: [
