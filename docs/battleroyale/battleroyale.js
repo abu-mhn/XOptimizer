@@ -617,6 +617,7 @@
         if (!p) return;
         const img = rowEl.querySelector("[data-avatar]");
         if (img && p.photo) { img.src = p.photo; if (p.photoPos) img.style.objectPosition = p.photoPos; }
+        if (img && window.AvatarFrame) window.AvatarFrame.applyForName(img, key);
         const banner = rowEl.querySelector("[data-banner]");
         const bsrc = p.smallBanner || p.banner;
         if (banner && bsrc) {

@@ -232,14 +232,15 @@
         .then(function (s) { return s.val(); })
         .catch(function () { return null; });
     };
-    return Promise.all([read("username"), read("bio"), read("tags")])
+    return Promise.all([read("username"), read("bio"), read("tags"), read("frame")])
       .then(function (v) {
         var username = typeof v[0] === "string" ? v[0] : "";
         var bio = typeof v[1] === "string" ? v[1] : "";
         var tags = (v[2] && typeof v[2] === "object") ? v[2] : null;
+        var frame = typeof v[3] === "string" ? v[3] : "";
         // Nothing at all here means there's no public profile.
-        if (!username && !bio && !tags) return null;
-        return { username: username, bio: bio, tags: tags };
+        if (!username && !bio && !tags && !frame) return null;
+        return { username: username, bio: bio, tags: tags, frame: frame };
       })
       .catch(function () { return null; });
   }
@@ -286,6 +287,7 @@
         username: (m && m.username) || "",
         bio: (m && m.bio) || "",
         tags: (m && m.tags) || null,
+        frame: (m && m.frame) || "",
         photo: (r && r.photo) || "",
         banner: (r && r.banner) || "",
         photoPos: (r && r.photoPos) || "",
@@ -348,6 +350,91 @@
 
   function makeThumb(photoDataUrl) { return shrink(photoDataUrl, THUMB_W, THUMB_H, THUMB_Q); }
   function makeSmallBanner(bannerDataUrl) { return shrink(bannerDataUrl, SMALL_BANNER_W, SMALL_BANNER_H, SMALL_BANNER_Q); }
+
+  // ===== Avatar frames =====
+  // A ring around the avatar, unlocked by an achievement (or the Developer
+  // tag). The player picks one in Edit Profile; it is saved to the public
+  // profile as `frame`, so every device draws the same ring. "none" hides it;
+  // no choice yet falls back to the first unlocked ring.
+  var FRAME_TAGS = [
+    ["Sorcerer Supreme", "sorcerer"],
+    ["Deep Sea", "deepsea"],
+    ["The Valkyrie", "valkyrie"],
+    ["Developer", "developer"]
+  ];
+  var FRAME_SLUGS = FRAME_TAGS.map(function (t) { return t[1]; });
+  function frameKeyOf(name) {
+    return String(name || "").replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, "")
+      .trim().toLowerCase().replace(/[.#$/\[\]]/g, "_");
+  }
+  function hasTagIn(tags, t) {
+    return Array.isArray(tags) ? tags.indexOf(t) >= 0 : !!(tags && tags[t]);
+  }
+  // Frames this set of tags unlocks. Developers may wear any of them.
+  function unlockedFrames(tags) {
+    if (hasTagIn(tags, "Developer")) return FRAME_SLUGS.slice();
+    return FRAME_TAGS.filter(function (t) { return hasTagIn(tags, t[0]); }).map(function (t) { return t[1]; });
+  }
+  function frameSlug(rec) {
+    if (!rec) return "";
+    if (rec.frame === "none") return "";
+    if (rec.frame && FRAME_SLUGS.indexOf(rec.frame) >= 0) return rec.frame;
+    var hit = FRAME_TAGS.filter(function (t) { return hasTagIn(rec.tags, t[0]); })[0];
+    return hit ? hit[1] : "";
+  }
+  // Achievement frames are drawings (waves, runes, feathers) that need a
+  // thick ring: the image's padding is set to 14% of its width so the photo
+  // sits inside the art at every avatar size. Padding % would follow the
+  // parent's width, not the image's, hence the observer.
+  var THEMED_FRAMES = ["sorcerer", "deepsea", "valkyrie"];
+  var framePadObserver = (typeof ResizeObserver === "function") ? new ResizeObserver(function (entries) {
+    entries.forEach(function (e) { sizeFramePad(e.target); });
+  }) : null;
+  function sizeFramePad(img) {
+    if (!img.classList.contains("pf-frame-themed")) return;
+    var w = img.offsetWidth;
+    if (w > 0) img.style.padding = Math.max(3, Math.round(w * 0.14)) + "px";
+  }
+  function applyFrameClass(img, slug) {
+    if (!img || !img.classList) return;
+    var wasThemed = img.classList.contains("pf-frame-themed");
+    FRAME_SLUGS.forEach(function (s) { img.classList.remove("pf-frame-" + s); });
+    img.classList.remove("pf-frame", "pf-frame-themed");
+    if (slug) img.classList.add("pf-frame", "pf-frame-" + slug);
+    if (slug && THEMED_FRAMES.indexOf(slug) >= 0) {
+      img.classList.add("pf-frame-themed");
+      sizeFramePad(img);
+      if (framePadObserver && !wasThemed) framePadObserver.observe(img);
+    } else if (wasThemed) {
+      img.style.padding = "";
+      if (framePadObserver) framePadObserver.unobserve(img);
+    }
+  }
+  // The ring for a username: the signed-in player's own from memory (so a
+  // change shows at once), anyone else's from their public profile.
+  function frameForName(name) {
+    var key = frameKeyOf(name);
+    if (!key) return Promise.resolve("");
+    var me = frameKeyOf((window.getCurrentUsername && window.getCurrentUsername()) || "");
+    if (me && me === key && window.getCurrentProfile) {
+      var mine = window.getCurrentProfile();
+      if (mine) return Promise.resolve(frameSlug(mine));
+    }
+    return meta(key).then(frameSlug).catch(function () { return ""; });
+  }
+  function applyFrameForName(img, name) {
+    if (!img) return;
+    applyFrameClass(img, "");
+    frameForName(name).then(function (slug) { if (slug) applyFrameClass(img, slug); });
+  }
+  window.AvatarFrame = {
+    slugs: FRAME_SLUGS,
+    unlocked: unlockedFrames,
+    slug: frameSlug,
+    apply: applyFrameClass,
+    forName: frameForName,
+    applyForName: applyFrameForName
+  };
 
   window.ProfileCache = {
     row: row,

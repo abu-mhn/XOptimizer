@@ -463,6 +463,7 @@ let scoreboardSaveCallback = null;
         if (photo) img.src = photo;
       }).catch(() => {});
     }
+    if (typeof window.applyAchievementFrame === "function") window.applyAchievementFrame(img, name);
   }
 
   function ordinal(n) {

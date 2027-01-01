@@ -692,6 +692,44 @@ if ("serviceWorker" in navigator) {
     const banner = document.getElementById("account-banner");
     const bannerFile = document.getElementById("account-banner-file");
     const statusEl = document.getElementById("account-status");
+    const framePicker = document.getElementById("account-frame-picker");
+
+    // ----- Avatar frame -----
+    // "" = Auto (first ring the tags unlock), "none" = no ring, or a slug.
+    // Saved with the profile to the public profile, so every device shows it.
+    let pendingFrame = "";
+    const FRAME_LABELS = { sorcerer: "Sorcerer", deepsea: "Deep Sea", valkyrie: "Valkyrie", developer: "Developer" };
+    const paintAvatarFrame = () => {
+      if (!avatar || !window.AvatarFrame) return;
+      const tags = (lastFilledProfile && lastFilledProfile.tags) || [];
+      window.AvatarFrame.apply(avatar, window.AvatarFrame.slug({ frame: pendingFrame, tags }));
+    };
+    const renderFramePicker = () => {
+      if (!framePicker) return;
+      const AF = window.AvatarFrame;
+      const tags = (lastFilledProfile && lastFilledProfile.tags) || [];
+      const unlocked = AF ? AF.unlocked(tags) : [];
+      // Nothing unlocked, and no leftover pick: no picker at all.
+      if (!unlocked.length) { framePicker.innerHTML = ""; framePicker.classList.add("hidden"); return; }
+      if (pendingFrame && pendingFrame !== "none" && unlocked.indexOf(pendingFrame) < 0) pendingFrame = "";
+      const opts = [["", "Auto"], ["none", "None"]].concat(unlocked.map(k => [k, FRAME_LABELS[k] || k]));
+      framePicker.innerHTML =
+        '<span class="afp-label">Avatar frame</span>' +
+        '<div class="afp-opts">' + opts.map(([val, label]) => {
+          const sw = val && val !== "none" ? val : (val === "none" ? "none" : "auto");
+          const on = pendingFrame === val;
+          return '<button type="button" class="afp-opt' + (on ? ' is-on' : '') + '" role="radio" aria-checked="' + on + '" data-frame="' + val + '">' +
+            '<span class="afp-swatch afp-swatch-' + sw + '"></span>' + label + '</button>';
+        }).join("") + '</div>';
+      framePicker.classList.remove("hidden");
+    };
+    if (framePicker) framePicker.addEventListener("click", (e) => {
+      const btn = e.target.closest(".afp-opt");
+      if (!btn) return;
+      pendingFrame = btn.getAttribute("data-frame") || "";
+      renderFramePicker();
+      paintAvatarFrame();
+    });
 
     // Neutral person-silhouette placeholder shown until a photo is set,
     // and a plain dark strip shown until a banner is set.
@@ -801,8 +839,11 @@ if ("serviceWorker" in navigator) {
       if (bioInput) bioInput.value = (profile && profile.bio) || "";
       paintBioView();
       renderAccountTags(lastFilledProfile);
+      pendingFrame = (profile && typeof profile.frame === "string") ? profile.frame : "";
+      renderFramePicker();
       if (avatar) {
         avatar.src = pendingPhoto || PLACEHOLDER;
+        paintAvatarFrame();
         avatar.style.objectPosition = pendingPhotoPos || "50% 50%";
       }
       if (banner) {
@@ -1601,17 +1642,21 @@ if ("serviceWorker" in navigator) {
         banner: pendingBanner,
         photoPos: pendingPhotoPos,
         bannerPos: pendingBannerPos,
-        bio: (bioInput?.value || "").trim()
+        bio: (bioInput?.value || "").trim(),
+        frame: pendingFrame
       })
-        .then(() => {
+        .then((saved) => {
+          const frameFailed = !!(saved && saved.frameError);
           // Keep what was saved as the shown profile, then back to the view.
           lastFilledProfile = Object.assign({}, lastFilledProfile || {}, {
             username, photo: pendingPhoto, banner: pendingBanner,
             photoPos: pendingPhotoPos, bannerPos: pendingBannerPos,
+            frame: frameFailed ? ((lastFilledProfile && lastFilledProfile.frame) || "") : pendingFrame,
             bio: (bioInput?.value || "").trim()
           });
           leaveEdit();
-          setStatus("Profile saved ✓", "ok");
+          if (frameFailed) setStatus("Profile saved, but the frame wasn\u2019t \u2014 the database rules need updating first.", "err");
+          else setStatus("Profile saved ✓", "ok");
         })
         .catch(e => setStatus(e.message || "Couldn't save your profile.", "err"))
         .finally(() => { saveBtn.disabled = false; });

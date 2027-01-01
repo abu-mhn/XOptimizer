@@ -497,7 +497,8 @@
           // back to centre.
           photoPos: v.photoPos || "", bannerPos: v.bannerPos || "",
           thumb: v.thumb || "", smallBanner: v.smallBanner || "",
-          tags: tags
+          tags: tags,
+          frame: typeof v.frame === "string" ? v.frame : ""
         };
         primeOwnAvatarCache(currentProfile);
         window.dispatchEvent(new Event("userprofilechange"));
@@ -507,6 +508,16 @@
         // let write this node, so their next sign-in is the one chance to
         // heal it.
         backfillProfileThumbs(u, currentProfile);
+        // Publish the ring this player wears (their pick, or the first one
+        // their tags unlock) to the public profile, so every device draws it
+        // even for players who never opened the picker. Allowed to fail.
+        try {
+          const fk = usernameKey(currentProfile.username);
+          if (fk && window.AvatarFrame) {
+            const want = currentProfile.frame === "none" ? "none" : window.AvatarFrame.slug(currentProfile);
+            firebase.database().ref("profiles/" + fk + "/frame").set(want || null).catch(() => {});
+          }
+        } catch (e) {}
         // Watch /achievements/{uid} for earned-but-unclaimed achievements:
         // they put a red count on the Achievement tab until the player
         // claims them there (which adds the tag that unlocks the theme).
@@ -857,9 +868,22 @@
           .then(() => derived))
         .catch(() => ({ thumb: "", smallBanner: "" }));
     }).then(derived => {
+      // The avatar ring, written on its own and allowed to fail: if the rule
+      // for `frame` isn't deployed yet, the rest of the profile still saves.
+      const frameIn = profile && typeof profile.frame === "string" ? profile.frame : null;
+      // A refused write is reported (frameError) instead of looking saved.
+      const frameJob = (frameIn !== null && db)
+        ? Promise.all([
+            ref.child("frame").set(frameIn || null).then(() => true, () => false),
+            db.ref("profiles/" + usernameKey(clean.username) + "/frame").set(frameIn || null).then(() => true, () => false)
+          ])
+        : Promise.resolve([true, true]);
+      return frameJob.then(r => { derived.frameError = !(r[0] && r[1]); return derived; });
+    }).then(derived => {
+      const frameIn = (!derived.frameError && profile && typeof profile.frame === "string") ? profile.frame : undefined;
       currentProfile = Object.assign({}, currentProfile, clean, {
         thumb: derived.thumb, smallBanner: derived.smallBanner
-      });
+      }, frameIn !== undefined ? { frame: frameIn } : {});
       // Seed the shared avatar cache so this user's own rows render without a
       // read, and drop the stale entry left behind by a rename.
       if (window.ProfileCache) {
@@ -878,7 +902,7 @@
         }
       }
       window.dispatchEvent(new Event("userprofilechange"));
-      return currentProfile;
+      return derived.frameError ? Object.assign({}, currentProfile, { frameError: true }) : currentProfile;
     });
   };
 
@@ -1049,7 +1073,8 @@
       photo: currentProfile.photo || "",
       banner: currentProfile.banner || "",
       bio: currentProfile.bio || "",
-      tags: Array.isArray(currentProfile.tags) ? currentProfile.tags.slice() : []
+      tags: Array.isArray(currentProfile.tags) ? currentProfile.tags.slice() : [],
+      frame: currentProfile.frame || ""
     };
   };
 
@@ -1626,6 +1651,7 @@
     const photo = document.getElementById("side-profile-photo");
     if (photo) {
       photo.src = (p && p.photo) || ACCOUNT_TAB_PLACEHOLDER;
+      if (window.AvatarFrame) window.AvatarFrame.apply(photo, window.AvatarFrame.slug(window.getCurrentProfile && window.getCurrentProfile()));
       photo.style.objectPosition = (p && p.photoPos) || "50% 50%";
     }
     const banner = document.getElementById("side-profile-banner");

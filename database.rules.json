@@ -325,6 +325,7 @@
         "bio":         { ".validate": "newData.isString() && newData.val().length <= 300" },
         "photoPos":    { ".validate": "newData.isString() && newData.val().length <= 16" },
         "bannerPos":   { ".validate": "newData.isString() && newData.val().length <= 16" },
+        "frame":       { ".validate": "newData.isString() && newData.val().matches(/^(none|sorcerer|deepsea|valkyrie|developer)$/) && (newData.val() === 'none' || root.child('users').child($uid).child('tags').child('Developer').val() === true || (newData.val() === 'sorcerer' && root.child('users').child($uid).child('tags').child('Sorcerer Supreme').val() === true) || (newData.val() === 'deepsea' && root.child('users').child($uid).child('tags').child('Deep Sea').val() === true) || (newData.val() === 'valkyrie' && root.child('users').child($uid).child('tags').child('The Valkyrie').val() === true))" },
         "tag": {
           ".validate": "newData.isString() && newData.val().length <= 30 && (root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer')"
         },
@@ -615,6 +616,7 @@
         "bio":         { ".validate": "newData.isString() && newData.val().length <= 300" },
         "photoPos":    { ".validate": "newData.isString() && newData.val().length <= 16" },
         "bannerPos":   { ".validate": "newData.isString() && newData.val().length <= 16" },
+        "frame":       { ".validate": "newData.isString() && newData.val().matches(/^(none|sorcerer|deepsea|valkyrie|developer)$/) && (newData.val() === 'none' || root.child('users').child(root.child('usernames').child($key).child('uid').val()).child('tags').child('Developer').val() === true || (newData.val() === 'sorcerer' && root.child('users').child(root.child('usernames').child($key).child('uid').val()).child('tags').child('Sorcerer Supreme').val() === true) || (newData.val() === 'deepsea' && root.child('users').child(root.child('usernames').child($key).child('uid').val()).child('tags').child('Deep Sea').val() === true) || (newData.val() === 'valkyrie' && root.child('users').child(root.child('usernames').child($key).child('uid').val()).child('tags').child('The Valkyrie').val() === true))" },
         "tags":        { "$tag": { ".write": "auth != null && ($tag === 'Judge' || $tag === 'Guest Judge' || $tag === 'Head Judge') && (root.child('users').child(auth.uid).child('tags').child('Head Judge').val() === true || root.child('users').child(auth.uid).child('tags').child('Developer').val() === true || root.child('users').child(auth.uid).child('tag').val() === 'Developer')", ".validate": "newData.isBoolean()" } },
         "starredDeck": {
           "$slot": {

@@ -1484,6 +1484,89 @@ function appendGroupRound(state, groupIndex) {
 // Swiss pairs best with even-sized groups (odd-sized groups force a BYE each
 // round). Even totals always rebalance to all-even groups; odd totals leave
 // exactly one unavoidable odd group.
+// ===== Similar names =====
+//
+// "Ash 1" and "Ash 2", or "FAWWAZ (1)" and "FAWWAZ (2)", are easy to mix up
+// when they sit in the same group: a judge calls one and the other turns up.
+// The key drops a trailing number (with or without brackets or #), case and
+// punctuation, so those pairs match. Too short a key matches nothing.
+function similarNameKey(name) {
+  const k = String(name || "").toLowerCase()
+    .replace(/\s*[\(\[#]?\s*\d+\s*[\)\]]?\s*$/, "")
+    .replace(/[^a-z0-9]/g, "");
+  return k.length >= 2 ? k : "";
+}
+
+// Reorder an already shuffled list so similar names sit next to each other,
+// clusters in random order. Dealt round-robin into groups afterwards, the
+// members of a cluster land in different groups (as long as there are
+// enough groups to go round).
+function spreadSimilarNames(list, nameFn) {
+  const clusters = new Map();
+  list.forEach(item => {
+    const k = similarNameKey(nameFn(item)) || ("\u0000" + clusters.size + "_" + Math.random());
+    if (!clusters.has(k)) clusters.set(k, []);
+    clusters.get(k).push(item);
+  });
+  return shuffleArray(Array.from(clusters.values())).flat();
+}
+
+// Map of group index -> array of [name, name, ...] clusters that collide.
+function similarNamesByGroup(groupsOfNames) {
+  const out = {};
+  groupsOfNames.forEach((names, gi) => {
+    const by = new Map();
+    names.forEach(n => {
+      const k = similarNameKey(n);
+      if (!k) return;
+      if (!by.has(k)) by.set(k, []);
+      by.get(k).push(n);
+    });
+    const hits = Array.from(by.values()).filter(c => c.length > 1);
+    if (hits.length) out[gi] = hits;
+  });
+  return out;
+}
+
+// Split similar names that share a group by SWAPPING one of them with a
+// player from another group that has no similar name — group sizes (and so
+// round-1 pairing parity) never change. `groups` is edited in place; returns
+// the moves made as [{ item, from, to }]. Clusters bigger than the number of
+// groups can't be fully split; they end up as spread as swaps allow.
+function separateSimilarNames(groups, nameFn) {
+  const key = x => similarNameKey(nameFn(x));
+  const has = (g, k, except) => g.some(x => x !== except && key(x) === k);
+  const moves = [];
+  for (let pass = 0; pass < 3; pass++) {
+    let changed = false;
+    groups.forEach((g, gi) => {
+      for (let i = g.length - 1; i >= 0; i--) {
+        const a = g[i];
+        const k = key(a);
+        if (!k || !has(g, k, a)) continue;
+        // Another group without this name, and a player there whose own
+        // name doesn't clash with anyone left in this group.
+        let done = false;
+        for (let gj = 0; gj < groups.length && !done; gj++) {
+          if (gj === gi || has(groups[gj], k)) continue;
+          const other = groups[gj];
+          for (let j = other.length - 1; j >= 0; j--) {
+            const b = other[j];
+            const kb = key(b);
+            if (kb && has(g, kb, a)) continue;
+            g[i] = b; other[j] = a;
+            moves.push({ item: a, from: gi, to: gj });
+            done = changed = true;
+            break;
+          }
+        }
+      }
+    });
+    if (!changed) break;
+  }
+  return moves;
+}
+
 function balanceSwissGroups(groups) {
   const oddIndices = [];
   groups.forEach((g, i) => { if (g.length % 2 === 1) oddIndices.push(i); });
@@ -1521,10 +1604,11 @@ function generateSwissFromText(text, tournamentName, roundCount, groupCount, pai
     return null;
   }
 
-  const shuffled = shuffleArray(unique);
+  const shuffled = spreadSimilarNames(shuffleArray(unique), n => n);
   const groups = Array.from({ length: gc }, () => []);
   shuffled.forEach((name, i) => { groups[i % gc].push(name); });
   balanceSwissGroups(groups);
+  separateSimilarNames(groups, n => n);
 
   const rc = SWISS_ROUND_OPTIONS.includes(Number(roundCount)) ? Number(roundCount) : SWISS_ROUND_COUNT;
   const state = {
@@ -5566,6 +5650,11 @@ function showProfileByUsername(username, anchorEl) {
     if (nameEl) nameEl.textContent = (p && p.username) || username;
     if (photoEl) {
       photoEl.src = (p && p.photo) || PROFILE_VIEW_PHOTO_PH;
+      ACHIEVEMENT_FRAMES.forEach(([, slug]) => photoEl.classList.remove("pf-frame-" + slug));
+      photoEl.classList.remove("pf-frame");
+      const frameSlug = window.AvatarFrame ? window.AvatarFrame.slug(p) : achievementFrameFor(p && p.tags);
+      if (window.AvatarFrame) window.AvatarFrame.apply(photoEl, frameSlug);
+      else if (frameSlug) photoEl.classList.add("pf-frame", "pf-frame-" + frameSlug);
       photoEl.style.objectPosition = (p && p.photoPos) || "50% 50%";
     }
     if (bannerEl) {
@@ -7589,6 +7678,40 @@ function renderDeckCheckBanner(state) {
   </div>`;
 }
 
+// ===== Repeated players: another entry for a registered account =====
+// With the room's "Repeated players" switch on, a signed-in player who is
+// already registered can add another entry for themselves. It is named
+// "<username> 2", "3"… (names are how matches tell players apart) and
+// copies their first entry's deck. The similar-name rules then keep each
+// entry in a different group.
+function myRegistrantEntries(state) {
+  const me = ((window.getCurrentUsername && window.getCurrentUsername()) || "").trim();
+  if (!me) return [];
+  const base = me.toLowerCase();
+  return listRegistrants(state).filter(r => {
+    const n = (r.name || "").trim().toLowerCase();
+    return n === base || new RegExp("^" + base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " \\d+$").test(n);
+  });
+}
+
+function addAnotherEntryForMe() {
+  const state = loadSwiss();
+  if (!state.allowRepeat || !isRegisteringPhase(state) || !swissRoomRef) return;
+  const me = ((window.getCurrentUsername && window.getCurrentUsername()) || "").trim();
+  const uid = (window.getCurrentUser && window.getCurrentUser()?.uid) || null;
+  if (!me || !uid) return;
+  const mine = myRegistrantEntries(state);
+  if (!mine.length) return;
+  if (mine.length >= 8) { alert("That's the most entries one player can have (8)."); return; }
+  const used = new Set(listRegistrants(state).map(r => (r.name || "").trim().toLowerCase()));
+  let n = 2;
+  while (used.has((me + " " + n).toLowerCase())) n++;
+  const first = mine[0];
+  const entry = { name: me + " " + n, deck: first.deck || emptyBeyCheckDeck(), createdBy: uid };
+  swissRoomRef.child("registrants/" + generateRegistrantId()).set(entry)
+    .catch(e => { console.warn("Another entry failed:", e); alert("Couldn't add another entry — the tournament may be full."); });
+}
+
 function renderSwissRegisteringMarkup(state) {
   const isHost = swissIsHost;
   // Through the same helper as the running toolbar so the two can never drift,
@@ -7696,6 +7819,11 @@ function renderSwissRegisteringMarkup(state) {
   }
   // Participant cap — applies to every format. The host can set a maximum or
   // clear it; others only see the chip once a cap is set.
+  if (swissHostPowers()) {
+    formatBits.push(`<button type="button" class="swiss-reg-format-bit swiss-reg-format-editable" id="swiss-edit-repeat" title="Tap to turn repeated players ${state.allowRepeat ? "off" : "on"}">Repeats ${state.allowRepeat ? "on" : "off"}</button>`);
+  } else if (state.allowRepeat) {
+    formatBits.push(`<span class="swiss-reg-format-bit">Repeats on</span>`);
+  }
   if (canEdit) {
     const capLabel = capVal != null ? `Cap ${capVal}` : "No cap";
     formatBits.push(`<button type="button" class="swiss-reg-format-bit swiss-reg-format-editable" id="swiss-edit-cap" title="Tap to set a participant limit">${capLabel}</button>`);
@@ -7828,6 +7956,9 @@ function renderSwissRegisteringMarkup(state) {
   // participants; viewers can't see it. Handles single-add too — just type
   // one line.
   const canRegisterOthers = canEdit || swissSessionRole === "participant";
+  const anotherBtnHtml = (state.allowRepeat && myRegistrantEntries(state).length && (window.getCurrentUser && window.getCurrentUser()))
+    ? `<button type="button" id="swiss-reg-another" class="swiss-reg-self"${isFull ? ' disabled title="Tournament is full"' : ""}>+ Another entry</button>`
+    : "";
   const bulkGuestsBtnHtml = canRegisterOthers
     ? `<button type="button" id="swiss-reg-bulk-guests" class="swiss-reg-self"${isFull ? ' disabled title="Tournament is full"' : ""}>+ Bulk Guests</button>`
     : "";
@@ -7934,8 +8065,8 @@ function renderSwissRegisteringMarkup(state) {
         ${swissRegSubmeta(minTotal, canMarkPaid ? paidCount : null)}
       </div>
       ${bannedPartsPanelHtml}
-      ${(selfRegBtnHtml || bulkGuestsBtnHtml || banPartsBtnHtml || testRegBtnHtml || copyNamesBtnHtml)
-        ? `<div class="swiss-reg-host-actions">${selfRegBtnHtml}${bulkGuestsBtnHtml}${banPartsBtnHtml}${testRegBtnHtml}${copyNamesBtnHtml}</div>`
+      ${(selfRegBtnHtml || anotherBtnHtml || bulkGuestsBtnHtml || banPartsBtnHtml || testRegBtnHtml || copyNamesBtnHtml)
+        ? `<div class="swiss-reg-host-actions">${selfRegBtnHtml}${anotherBtnHtml}${bulkGuestsBtnHtml}${banPartsBtnHtml}${testRegBtnHtml}${copyNamesBtnHtml}</div>`
         : ""}
       ${canEdit && registrants.length > 3
         ? `<div class="swiss-reg-search-wrap">
@@ -8096,6 +8227,10 @@ function bindSwissRegisteringHandlers(view, state) {
   view.querySelector("#swiss-reg-start")?.addEventListener("click", startRegisteringTournament);
   view.querySelector("#swiss-reg-self")?.addEventListener("click", showSelfRegisterPopup);
   view.querySelector("#swiss-reg-bulk-guests")?.addEventListener("click", showBulkGuestsPopup);
+  view.querySelector("#swiss-reg-another")?.addEventListener("click", addAnotherEntryForMe);
+  view.querySelector("#swiss-edit-repeat")?.addEventListener("click", () => {
+    updateRegisteringSetting({ allowRepeat: !loadSwiss().allowRepeat });
+  });
   view.querySelector("#swiss-reg-banned")?.addEventListener("click", showBannedPartsPopup);
   view.querySelectorAll("[data-regtab]").forEach(btn => btn.addEventListener("click", () => {
     if (btn.dataset.regtab === getSwissRegTab()) return;
@@ -8189,6 +8324,51 @@ const swissRegistrantPhotoCache = Object.create(null);
 // mirror is populated); everyone else's through ProfileCache, which serves
 // the small `thumb` from localStorage where it can. Exposed on window so the
 // scoreboard overlay (a separate file) can reuse it.
+// ===== Achievement avatar frames =====
+//
+// Each achievement that unlocks a theme also rings the player's avatar in
+// that theme's colours, wherever the avatar is drawn (registrant rows,
+// match cards, the scoreboard, the profile card). Read from the public
+// profile's tags; the signed-in player's own from memory.
+const ACHIEVEMENT_FRAMES = [
+  ["Sorcerer Supreme", "sorcerer"],
+  ["Deep Sea", "deepsea"],
+  ["The Valkyrie", "valkyrie"],
+  // Developers get a ring too, in the Developer badge's black and blue —
+  // after the achievements, so one they have earned still shows first.
+  ["Developer", "developer"]
+];
+function achievementFrameFor(tags) {
+  const has = t => Array.isArray(tags) ? tags.indexOf(t) >= 0 : !!(tags && tags[t]);
+  const hit = ACHIEVEMENT_FRAMES.find(([tag]) => has(tag));
+  return hit ? hit[1] : "";
+}
+function resolveAchievementFrame(name) {
+  // The shared helper (profile-cache.js) honours the ring the player picked
+  // in Edit Profile; the fallback below only reads achievement tags.
+  if (window.AvatarFrame) return window.AvatarFrame.forName(name);
+  const key = subHostKey(name || "");
+  if (!key) return Promise.resolve("");
+  const myKey = subHostKey((window.getCurrentUsername && window.getCurrentUsername()) || "");
+  if (myKey && key === myKey) {
+    const mine = (window.getCurrentProfile && window.getCurrentProfile()) || null;
+    return Promise.resolve(achievementFrameFor(mine && mine.tags));
+  }
+  if (!window.ProfileCache || typeof window.ProfileCache.meta !== "function") return Promise.resolve("");
+  return window.ProfileCache.meta(key).then(m => achievementFrameFor(m && m.tags)).catch(() => "");
+}
+function applyAchievementFrame(img, name) {
+  if (!img) return;
+  if (window.AvatarFrame) { window.AvatarFrame.applyForName(img, name); return; }
+  ACHIEVEMENT_FRAMES.forEach(([, slug]) => img.classList.remove("pf-frame-" + slug));
+  img.classList.remove("pf-frame");
+  resolveAchievementFrame(name).then(slug => {
+    if (!slug || !img.isConnected) return;
+    img.classList.add("pf-frame", "pf-frame-" + slug);
+  });
+}
+window.applyAchievementFrame = applyAchievementFrame;
+
 function resolveProfilePhoto(name) {
   const key = subHostKey(name || "");
   if (!key) return Promise.resolve("");
@@ -9116,6 +9296,9 @@ function hydrateTournamentAvatars(view) {
     resolveProfilePhoto(name).then(photo => {
       if (photo) byName[name].forEach(img => { img.src = photo; });
     });
+    resolveAchievementFrame(name).then(slug => {
+      if (slug) byName[name].forEach(img => img.classList.add("pf-frame", "pf-frame-" + slug));
+    });
   });
 }
 
@@ -9189,10 +9372,7 @@ function showSelfRegisterPopup() {
 function showBannedPartsPopup() {
   if (!swissHostPowers()) return; // host / Head Judge sub-host only
   if (!swissEditCode) return;
-  // Host-only. Co-hosts can't edit because the swissRooms/$code/.write rule
-  // restricts unspecified children (bannedParts isn't in the per-child rule
-  // list) to hostUid only — a co-host write would be rejected by Firebase.
-  if (!swissIsHost) return;
+  // Host, or a Head Judge sub-host (the bannedParts rule allows both).
   const state = loadSwiss();
   if (!isRegisteringPhase(state)) return;
   if (typeof makeSearchable !== "function" || typeof DATA === "undefined") return;
@@ -9455,6 +9635,7 @@ function renderArrangeGroupsPanel(state) {
         <div class="ag-empty-actions">
           ${autoBtn("ag-btn")}
           <button type="button" class="ag-btn ag-btn-primary" data-ag="manual"${regCount < 2 ? " disabled" : ""}><span>+ Arrange manually</span></button>
+          <button type="button" class="ag-btn" data-ag="paste"><span>Paste groups</span></button>
         </div>
       </div>`;
   }
@@ -9462,10 +9643,25 @@ function renderArrangeGroupsPanel(state) {
   const work = arrangeGroupsWork(state);
   const label = (i) => i === UN ? "Unassigned" : "Group " + swissGroupLetter(i);
   const nameOf = new Map(listRegistrants(state).map(r => [r.id, r.name || "(unnamed)"]));
+  const similar = similarNamesByGroup(work.map((ids, gi) => gi === UN ? [] : ids.map(id => nameOf.get(id) || "")));
+  const similarKeys = {};
+  Object.keys(similar).forEach(gi => { similarKeys[gi] = new Set(similar[gi].map(c => similarNameKey(c[0]))); });
+  const similarHtml = Object.keys(similar).length
+    ? `<div class="ag-similar" role="alert">
+         <div class="ag-similar-head">
+           <strong>\u26A0 Similar names</strong>
+           <button type="button" class="ag-btn ag-btn-sm ag-similar-fix" data-ag="separate">Separate</button>
+         </div>
+         ${Object.keys(similar).map(gi => {
+           const names = similar[gi].flat();
+           return `<div class="ag-similar-line"><b>${swissGroupLetter(Number(gi))}</b><span>${names.map(escapeHtml).join(", ")}</span></div>`;
+         }).join("")}
+       </div>`
+    : "";
   const board = work.map((ids, gi) => {
     const short = gi !== UN && ids.length > 0 && ids.length < perMin;
     const rows = ids.map((id, i) => `
-      <li class="ag-row" data-id="${escapeHtml(id)}">
+      <li class="ag-row${similarKeys[gi] && similarKeys[gi].has(similarNameKey(nameOf.get(id))) ? " is-similar" : ""}" data-id="${escapeHtml(id)}">
         <span class="ag-handle" title="Drag to move" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 8h14M5 12h14M5 16h14"/></svg></span>
         <span class="ag-num">${gi === UN ? "" : i + 1}</span>
         <span class="ag-name">${escapeHtml(nameOf.get(id) || "(unnamed)")}</span>
@@ -9475,7 +9671,7 @@ function renderArrangeGroupsPanel(state) {
     return `
       <section class="ag-group${gi === UN ? " is-unassigned" : ""}">
         <header class="ag-group-head">
-          <span class="ag-group-name">${label(gi)}${gi === UN ? `<span class="ag-group-sub">placed at random on Start</span>` : ""}</span>
+          <span class="ag-group-name">${label(gi)}${gi === UN ? `<span class="ag-group-sub">placed at random on Start</span>` : ""}${similar[gi] ? `<span class="ag-similar-chip" title="Similar names in this group">Similar names</span>` : ""}</span>
           <span class="ag-count${short ? " is-short" : ""}" title="${short ? `Needs at least ${perMin}` : ""}">${ids.length}${short ? ` / ${perMin}` : ""}</span>
         </header>
         <ul class="ag-list${gi !== UN && !isRR ? " is-paired" : ""}" data-gi="${gi}">${rows || `<li class="ag-empty">Drop players here</li>`}</ul>
@@ -9487,10 +9683,151 @@ function renderArrangeGroupsPanel(state) {
       <p class="ag-hint">Pick a group on each player or drag <span aria-hidden="true">☰</span> to move them.${isRR ? "" : " Round 1 pairs 1 v 2, 3 v 4…"} Changes save automatically.</p>
       <div class="ag-toolbar-btns">
         ${autoBtn("ag-btn ag-btn-sm")}
+        <button type="button" class="ag-btn ag-btn-sm" data-ag="paste">Paste groups</button>
         <button type="button" class="ag-btn ag-btn-sm" data-ag="clear">Clear</button>
       </div>
     </div>
+    ${similarHtml}
     <div class="ag-board" id="ag-board">${board}</div>`;
+}
+
+// ===== Paste groups =====
+//
+// One pasted list puts players straight into groups, instead of pasting
+// names into Bulk Guests and then placing each one by hand. A heading line
+// starts a group ("Group A", "A:", "A -"), names follow one per line; a
+// heading can also carry names after it ("A: Ash 1, Bob"). Names before any
+// heading stay unassigned. Names that aren't registered yet are added as
+// guests first, exactly as Bulk Guests would.
+// One player, several entries: "Ash x3" becomes Ash 1, Ash 2, Ash 3, and
+// "Ash *" one entry per group. The similar-name rules then keep every copy
+// in a different group. Capped at 8 (the most groups a tournament has).
+function expandMultiEntry(name, groupCount) {
+  const n = cleanPlayerName(name);
+  const m = n.match(/^(.+?)\s+[x\u00d7]\s*(\d+|\*)$/i) || n.match(/^(.+?)\s*\*$/);
+  if (!m) return n ? [n] : [];
+  const base = m[1].trim();
+  const raw = m[2] == null || m[2] === "*" ? groupCount : parseInt(m[2], 10);
+  const count = Math.max(1, Math.min(8, raw || 1));
+  if (!base || count === 1) return base ? [base] : [];
+  return Array.from({ length: count }, (_, i) => `${base} ${i + 1}`);
+}
+
+function parsePastedGroups(text, gc, allowRepeat) {
+  const groups = Array.from({ length: gc }, () => []);
+  const unassigned = [];
+  const errors = [];
+  const seen = new Set();
+  let cur = -1;
+  const push = (raw) => {
+    (allowRepeat ? expandMultiEntry(raw, gc) : [cleanPlayerName(raw)].filter(Boolean)).forEach((n, i) => {
+      const k = n.toLowerCase();
+      if (seen.has(k)) return;
+      seen.add(k);
+      // Extra copies of one player go unassigned: Start puts each in a
+      // different group from the first.
+      (cur >= 0 && i === 0 ? groups[cur] : unassigned).push(n);
+    });
+  };
+  String(text || "").split(/\r?\n/).forEach(line => {
+    const t = line.trim();
+    if (!t) return;
+    const m = t.match(/^group\s*([a-z])\b\s*[:\-\u2013]?\s*(.*)$/i) || (t.match(/^([a-z])\s*:\s*(.*)$/i) || t.match(/^([a-z])\s+[\-\u2013]\s+(.*)$/i) || t.match(/^([a-z])\s*[\-\u2013]()$/i));
+    if (m) {
+      const gi = m[1].toUpperCase().charCodeAt(0) - 65;
+      if (gi >= gc) { errors.push(`Group ${m[1].toUpperCase()} doesn't exist — this tournament has ${gc} group${gc === 1 ? "" : "s"}.`); cur = -1; return; }
+      cur = gi;
+      if (m[2]) m[2].split(",").forEach(push);
+      return;
+    }
+    push(t);
+  });
+  return { groups, unassigned, errors };
+}
+
+function showPasteGroupsPopup() {
+  if (!swissHostPowers()) return;
+  const state = loadSwiss();
+  if (!isRegisteringPhase(state)) return;
+  const gc = getGroupCount(state);
+  document.getElementById("paste-groups-popup")?.remove();
+  const overlay = document.createElement("div");
+  overlay.id = "paste-groups-popup";
+  overlay.className = "popup-overlay";
+  const example = Array.from({ length: Math.min(gc, 2) }, (_, i) =>
+    `Group ${swissGroupLetter(i)}\n${i ? "Ash 2\nCharlie" : "Ash 1\nBob"}`).join("\n\n");
+  overlay.innerHTML = `
+    <div class="popup-card pg-card" role="dialog" aria-modal="true" aria-labelledby="pg-title">
+      <h2 class="popup-title" id="pg-title">Paste groups</h2>
+      <p class="popup-text pg-intro">Paste names under a group heading. New names are added as guests. Names without a heading stay unassigned.${state.allowRepeat ? " <b>Ash *</b> makes one Ash per group." : ""}</p>
+      <textarea id="pg-text" class="bulk-guests-input pg-text" placeholder="${escapeHtml(example)}"></textarea>
+      <p class="pg-preview" id="pg-preview"></p>
+      <div class="swiss-join-status" id="pg-status"></div>
+      <div class="popup-actions">
+        <button type="button" class="btn" id="pg-ok" disabled>Place players</button>
+        <button type="button" class="btn popup-cancel" id="pg-cancel">Cancel</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+  const $ = s => overlay.querySelector(s);
+  const close = () => overlay.remove();
+  overlay.addEventListener("click", e => { if (e.target === overlay) close(); });
+  $("#pg-cancel").onclick = close;
+  const statusEl = $("#pg-status");
+  const setStatus = (msg, kind) => {
+    statusEl.textContent = msg || "";
+    statusEl.className = "swiss-join-status" + (kind === "err" ? " is-err" : kind === "ok" ? " is-ok" : "");
+  };
+  let parsed = null;
+  const preview = () => {
+    parsed = parsePastedGroups($("#pg-text").value, gc, !!state.allowRepeat);
+    const counts = parsed.groups.map((g, i) => g.length ? `${swissGroupLetter(i)}: ${g.length}` : "").filter(Boolean);
+    const total = parsed.groups.reduce((a, g) => a + g.length, 0) + parsed.unassigned.length;
+    $("#pg-preview").textContent = parsed.errors[0] || (total
+      ? counts.join(" \u00b7 ") + (parsed.unassigned.length ? `${counts.length ? " \u00b7 " : ""}unassigned: ${parsed.unassigned.length}` : "")
+      : "");
+    $("#pg-preview").classList.toggle("is-err", !!parsed.errors.length);
+    $("#pg-ok").disabled = !total || !!parsed.errors.length;
+  };
+  $("#pg-text").addEventListener("input", preview);
+  setTimeout(() => $("#pg-text").focus(), 0);
+
+  $("#pg-ok").onclick = () => {
+    if (!parsed || parsed.errors.length) return;
+    const wanted = parsed.groups.flat().concat(parsed.unassigned);
+    const known = new Set(listRegistrants(loadSwiss()).map(r => (r.name || "").trim().toLowerCase()));
+    const missing = wanted.filter(n => !known.has(n.toLowerCase()));
+    if (missing.some(n => n.length > 60)) { setStatus("A name is over 60 characters.", "err"); return; }
+    $("#pg-ok").disabled = true;
+    const place = () => {
+      const s = loadSwiss();
+      const idByName = new Map(listRegistrants(s).map(r => [(r.name || "").trim().toLowerCase(), r.id]));
+      const work = arrangeGroupsWork(s);
+      let notFound = 0;
+      parsed.groups.forEach((names, gi) => names.forEach(n => {
+        const id = idByName.get(n.toLowerCase());
+        if (!id) { notFound++; return; }
+        for (const list of work) { const i = list.indexOf(id); if (i >= 0) list.splice(i, 1); }
+        work[gi].push(id);
+      }));
+      agManualOpen = true;
+      saveArrangeGroups(s, work);
+      close();
+      if (notFound) alert(`${notFound} name${notFound === 1 ? "" : "s"} couldn't be placed (the tournament may be full). They are not in a group.`);
+    };
+    if (!missing.length) { place(); return; }
+    bulkAddGuests(swissEditCode, missing, setStatus, () => {
+      // The room listener brings the new guests in; give it a moment if the
+      // 900ms success pause wasn't enough.
+      let tries = 0;
+      const wait = () => {
+        const have = new Set(listRegistrants(loadSwiss()).map(r => (r.name || "").trim().toLowerCase()));
+        if (missing.every(n => have.has(n.toLowerCase())) || ++tries > 20) place();
+        else setTimeout(wait, 150);
+      };
+      wait();
+    }, () => { $("#pg-ok").disabled = false; });
+  };
 }
 
 function saveArrangeGroups(state, work) {
@@ -9510,6 +9847,16 @@ function bindArrangeGroupsPanel(view, state) {
     if (act && !act.disabled) {
       const a = act.dataset.ag;
       if (a === "manual") { agManualOpen = true; renderSwiss(); return; }
+      if (a === "paste") { showPasteGroupsPopup(); return; }
+      if (a === "separate") {
+        const nm = new Map(listRegistrants(state).map(r => [r.id, r.name || ""]));
+        const work = arrangeGroupsWork(state);
+        const placed = work.slice(0, gc);
+        const moves = separateSimilarNames(placed, id => nm.get(id));
+        if (!moves.length) { alert("Couldn't separate them — there aren't enough groups, or no one to swap with."); return; }
+        saveArrangeGroups(state, placed.concat([work[gc] || []]));
+        return;
+      }
       if (a === "clear") {
         if (hasPreGroups(state) && !confirm("Clear the arranged groups? Players will be placed at random when you start.")) return;
         agManualOpen = false;
@@ -9518,10 +9865,12 @@ function bindArrangeGroupsPanel(view, state) {
       }
       if (a === "auto") {
         if (hasPreGroups(state) && !confirm("Replace the current groups with a random draw?")) return;
-        const ids = shuffleArray(arrangeGroupsWork(state).flat());
+        const nm = new Map(listRegistrants(state).map(r => [r.id, r.name || ""]));
+        const ids = spreadSimilarNames(shuffleArray(arrangeGroupsWork(state).flat()), id => nm.get(id));
         const g = Array.from({ length: gc }, () => []);
         ids.forEach((id, i) => g[i % gc].push(id));
         balanceSwissGroups(g);
+        separateSimilarNames(g, id => nm.get(id));
         saveArrangeGroups(state, g);
         return;
       }
@@ -9683,7 +10032,7 @@ function showBulkGuestsPopup(opts) {
   const title = fromLobby ? "Join as Guest" : "Bulk Add Guests";
   const blurb = fromLobby
     ? "Type your name to join. Bringing friends? Put each name on its own line."
-    : "One name per line — each becomes a guest entry.";
+    : "One name per line — each becomes a guest entry." + (loadSwiss().allowRepeat ? " <b>Ash x3</b> adds Ash 1–3; <b>Ash *</b> adds one per group." : "");
   const submitLabel = fromLobby ? "Join" : "Add Guests";
   overlay.innerHTML = `
     <div class="popup-card bulk-guests-card">
@@ -9733,8 +10082,13 @@ Charlie"></textarea>
   // Live count of the names typed so far (blank lines and repeats don't
   // count), and no submitting an empty box.
   const countEl = overlay.querySelector("#bulk-guests-count");
+  // "Ash x3" / "Ash *" shorthand, for the people running the room only.
+  const multiOk = !fromLobby && !!loadSwiss().allowRepeat && (!!swissCanEdit || swissSessionRole === "participant");
+  const multiGc = multiOk ? getGroupCount(loadSwiss()) : 1;
+  const expandLines = text => (text || "").split(/\r?\n/)
+    .flatMap(v => multiOk ? expandMultiEntry(v, multiGc) : [cleanPlayerName(v)]);
   const updateCount = () => {
-    const uniq = new Set((textarea.value || "").split(/\r?\n/).map(v => cleanPlayerName(v).toLowerCase()).filter(Boolean));
+    const uniq = new Set(expandLines(textarea.value).map(v => v.toLowerCase()).filter(Boolean));
     const n = uniq.size;
     if (countEl) {
       countEl.textContent = `${n} name${n === 1 ? "" : "s"} · max ${BULK_GUESTS_MAX}`;
@@ -9747,9 +10101,7 @@ Charlie"></textarea>
 
   submitBtn.onclick = () => {
     const seen = new Set();
-    const names = (textarea.value || "")
-      .split(/\r?\n/)
-      .map(cleanPlayerName)
+    const names = expandLines(textarea.value)
       .filter(s => s.length > 0)
       .filter(s => {
         const k = s.toLowerCase();
@@ -10277,10 +10629,20 @@ function startRegisteringTournament() {
     arrangedGroups = groups.map(list => list.map(r => r.name.trim()));
     lateFill = unassigned.length;
     shuffleArray(unassigned).forEach(r => {
+      // Smallest group first, but skip one that already has a similar name
+      // when another group of the same size is free of it.
+      const k = similarNameKey(r.name);
+      const clash = g => !!k && g.some(n => similarNameKey(n) === k);
       let gi = 0;
-      arrangedGroups.forEach((g, i) => { if (g.length < arrangedGroups[gi].length) gi = i; });
+      arrangedGroups.forEach((g, i) => {
+        const cur = arrangedGroups[gi];
+        if (g.length < cur.length || (g.length === cur.length && clash(cur) && !clash(g))) gi = i;
+      });
       arrangedGroups[gi].push(r.name.trim());
     });
+    // Similar names still sharing a group are swapped apart here, so a
+    // forgotten "Ash 1 / Ash 2" in Group A doesn't make it into the draw.
+    var similarMoves = separateSimilarNames(arrangedGroups, n => n);
     const perMin = Math.ceil(minTotal / gc);
     const shortIdx = arrangedGroups.findIndex(g => g.length < perMin);
     if (shortIdx >= 0) {
@@ -10299,6 +10661,16 @@ function startRegisteringTournament() {
     // Round robin's length falls out of the group size once the draw exists,
     // so there's no meaningful number to show yet — only Swiss has a set total.
     if (state.pairing !== "round-robin") summary.push(`Rounds: ${getRoundCount(state)}`);
+  }
+  // Arranged by hand, similar names can still share a group; say so here,
+  // where there is still time to go back and move one.
+  if (arrangedGroups && typeof similarMoves !== "undefined" && similarMoves.length) {
+    summary.push(`Similar names separated: ${similarMoves.map(m => `${m.item} \u2192 Group ${swissGroupLetter(m.to)}`).join(", ")}`);
+  }
+  if (arrangedGroups) {
+    const sim = similarNamesByGroup(arrangedGroups);
+    Object.keys(sim).forEach(gi => summary.push(
+      `\u26A0 Similar names in Group ${swissGroupLetter(Number(gi))}: ${sim[gi].map(c => c.join(" & ")).join(", ")}`));
   }
   // How deep the knockout ranks. swiss-only has no bracket, so there's nothing
   // to place beyond the group standings and the line is omitted. The figure is
@@ -16504,8 +16876,19 @@ function addTestRegistrants(count) {
     const updates = {};
     let added = 0;
     let nextNum = 1;
+    // Random two-word names rather than "Tester 1, Tester 2…": those all
+    // read as one similar name, so the similar-names warning lit up on
+    // every test room. Falls back to numbered names if the mix runs out.
+    const FIRST = ["Aiden", "Kai", "Haziq", "Mei", "Arif", "Sofia", "Ryu", "Aina", "Daniel", "Zara",
+      "Irfan", "Lina", "Jun", "Aisyah", "Marcus", "Nadia", "Hakim", "Yuki", "Farah", "Leo",
+      "Amir", "Chloe", "Ravi", "Siti", "Ethan", "Hana", "Danish", "Iris", "Kenji", "Maya"];
+    const SECOND = ["Vortex", "Blaze", "Storm", "Fang", "Nova", "Titan", "Comet", "Drift", "Pulse", "Raptor",
+      "Frost", "Spark", "Orbit", "Quake", "Shadow", "Zenith", "Volt", "Ember", "Gale", "Rogue",
+      "Strike", "Halo", "Surge", "Talon", "Echo", "Flare", "Rift", "Bolt", "Saber", "Crest"];
+    const pick = a => a[Math.floor(Math.random() * a.length)];
+    let tries = 0;
     while (added < target) {
-      const name = `Tester ${nextNum++}`;
+      const name = ++tries <= 400 ? `${pick(FIRST)} ${pick(SECOND)}` : `Tester ${nextNum++}`;
       if (usedNames.has(name.toLowerCase())) continue;
       usedNames.add(name.toLowerCase());
       const id = generateRegistrantId();
@@ -19756,6 +20139,11 @@ function showPlannerDetailsPopup({ cfg, model, user, details, onDetailsChange, o
           <button type="button" class="cap-switch-btn" data-access="closed">Closed</button>
         </div>
         <p class="planner-help" id="pd-access-help"></p>
+        <div class="pd-cap-head pd-repeat-head">
+          <span class="planner-label">Repeated players</span>
+          <label class="pd-toggle"><input type="checkbox" id="pd-repeat"${d.repeat ? " checked" : ""}><span class="pd-toggle-track" aria-hidden="true"></span>Allow</label>
+        </div>
+        <p class="planner-help">Lets one player enter more than once, as Ash 1, Ash 2… Registered players get <b>+ Another entry</b>; for guests type <b>Ash x3</b>, or <b>Ash *</b> for one per group. Each entry goes to a different group.</p>
       </div>
 
       <div class="planner-names${d.names ? "" : " hidden"}" id="pd-names-wrap">
@@ -19814,6 +20202,7 @@ function showPlannerDetailsPopup({ cfg, model, user, details, onDetailsChange, o
     if (!off && !$("#pd-cap").value) $("#pd-cap").value = model.P;
   };
   $("#pd-nocap").onchange = paintCap;
+  $("#pd-repeat").addEventListener("change", () => { try { paintCount(); } catch (e) {} });
   paintCap();
 
   // Banner / poster. Kept in memory with the other answers (so Back to
@@ -19853,7 +20242,9 @@ function showPlannerDetailsPopup({ cfg, model, user, details, onDetailsChange, o
   };
   const uniqueNames = () => {
     const seen = new Set();
-    return $("#pd-names").value.split(/\r?\n/).map(cleanPlayerName).filter(Boolean)
+    const rep = $("#pd-repeat") && $("#pd-repeat").checked;
+    return $("#pd-names").value.split(/\r?\n/)
+      .flatMap(v => rep ? expandMultiEntry(v, model.hasGroups ? cfg.groups : 1) : [cleanPlayerName(v)]).filter(Boolean)
       .filter(n => { const k = n.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
   };
   const paintCount = () => {
@@ -19869,7 +20260,7 @@ function showPlannerDetailsPopup({ cfg, model, user, details, onDetailsChange, o
     date: $("#pd-date").value, time: $("#pd-time").value,
     stadium: $("#pd-stadium").value, rule: $("#pd-rule").value,
     cap: parseInt($("#pd-cap").value, 10) || null, noCap: $("#pd-nocap").checked,
-    access, remark: $("#pd-remark").value.trim(),
+    access, remark: $("#pd-remark").value.trim(), repeat: $("#pd-repeat").checked,
     names: $("#pd-names").value,
     poster
   });
@@ -19918,6 +20309,7 @@ function showPlannerDetailsPopup({ cfg, model, user, details, onDetailsChange, o
       maxParticipants: cap, visibility: access,
       hostUid: user ? user.uid : null
     });
+    if (det.repeat) next.allowRepeat = true;
     if (det.date || det.time || det.stadium || det.rule || det.remark) {
       next.eventDetails = { date: det.date || "", time: det.time || "", stadium: det.stadium || "", rule: det.rule || "", remark: det.remark || "" };
     }
